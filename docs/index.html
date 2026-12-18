@@ -277,7 +277,7 @@ dims.forEach(d=>{LX[d]=new Set(D.seeds[d]);OB[d]=new Set(D.objects[d])});Object.
 const toks=s=>{const w=s.toLowerCase().replace(/[-–—\/]/g,' ').replace(/[^a-z\s]/g,' ').split(/\s+/).filter(Boolean),o=[];
  for(let i=0;i<w.length;){let hit=false;for(const k of [3,2]){for(const [ph,tk] of CF.bigrams){if(ph.length==k&&ph.every((x,j)=>w[i+j]===x)){o.push(tk);i+=k;hit=true;break}}if(hit)break}
   if(!hit){if(!ST.has(w[i])&&w[i].length>1)o.push(w[i]);i++}}return o};
-const sents=raw=>raw.replace(/\ufffd/g,"'").replace(/\s+/g,' ').split(/(?<=[.!?])\s+(?=[A-Z“"(])/).filter(s=>{const n=s.split(' ').length;if(n<6||n>120)return false;let dg=0;for(const c of s)if(c>='0'&&c<='9')dg++;return dg/Math.max(s.length,1)<=.15});
+const sents=raw=>raw.replace(/\ufffd/g,"'").replace(/\s+/g,' ').replace(/([.!?])\s+(?=[A-Z“"(])/g,'$1\u0001').split('\u0001').filter(s=>{const n=s.split(' ').length;if(n<6||n>120)return false;let dg=0;for(const c of s)if(c>='0'&&c<='9')dg++;return dg/Math.max(s.length,1)<=.15});
 const secs=(raw,keep)=>{const re=/^\s*item\s+(\d{1,2}[AB]?)\s*[.:\-—–]/gim,h=[];let m;while((m=re.exec(raw)))h.push([m.index,m[1].toUpperCase()]);
  if(!h.length)return raw;const best={};h.forEach(([p,it],i)=>{const e=i+1<h.length?h[i+1][0]:raw.length;if(keep.includes(it)&&(!(it in best)||e-p>best[it][1]-best[it][0]))best[it]=[p,e]});
  const v=Object.values(best);return v.length?v.sort((a,b)=>a[0]-b[0]).map(([a,b])=>raw.slice(a,b)).join('\n'):raw};
