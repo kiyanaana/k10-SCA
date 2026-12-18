@@ -1,0 +1,11 @@
+# PLACEHOLDER - NOT the Hassan et al. (2019) lexicon. Replace with their ~200 risk/uncertainty words
+# (from the authors' replication data, https://firmlevelrisk.com) before using scr_risk() for research.
+risk
+risks
+risky
+uncertain
+uncertainty
+uncertainties
+volatility
+unpredictable
+exposure
