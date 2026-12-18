@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Supply Chain Agility Index – retail 10-Ks</title>
+<meta name="description" content="Text-analysis model that scores supply chain agility (Gligor's five dimensions) in retail 10-K filings.">
+<style>
+:root{--bg:#fafaf7;--fg:#1d1d1b;--mut:#6b6b66;--card:#fff;--bd:#e3e3dc;--acc:#2a6f97;--warn:#b25e09;--wbg:#fff4e0}
+@media(prefers-color-scheme:dark){:root{--bg:#151514;--fg:#ececE6;--mut:#9a9a93;--card:#1f1f1e;--bd:#34342f;--acc:#6db3d9;--warn:#f0b35a;--wbg:#2b2316}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 60px}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:34px 0 10px}
+.sub,.mut{color:var(--mut)}.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.step b{display:block;color:var(--acc)}
+select,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 8px}
+svg{width:100%;height:auto;display:block}.ax{font-size:11px;fill:var(--mut)}.leg span{margin-right:14px;white-space:nowrap}.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--bd)}th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+.wrap{overflow-x:auto}.chip{display:inline-block;background:var(--bg);border:1px solid var(--bd);border-radius:99px;padding:0 9px;margin:2px;font-size:12px}
+.sent{padding:10px 0;border-bottom:1px solid var(--bd)}.sent small{color:var(--mut);display:block}mark{background:#ffe08a;color:#222;border-radius:3px;padding:0 2px}
+.warn{background:var(--wbg);border:1px solid var(--warn);color:var(--fg);border-radius:12px;padding:12px 16px}.badge{font-size:11px;color:var(--warn);border:1px solid var(--warn);border-radius:99px;padding:0 7px;margin-left:6px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.drop{display:block;border:2px dashed var(--bd);border-radius:12px;padding:30px 16px;text-align:center;cursor:pointer;color:var(--mut)}.drop.drag,.drop:hover{border-color:var(--acc);color:var(--fg)}.bar{height:10px;border-radius:5px;margin:2px 0}
+</style></head><body><main>
+<h1>Supply Chain Agility Index</h1>
+<p class="sub">A dictionary-based text-analysis model that scores how much retail 10-K filings talk about the five dimensions of supply chain agility (Gligor, 2013). Method adapted from Wu (2022).</p>
+
+<h2>How the model works</h2>
+<div class="grid">
+<div class="card step"><b>1 · Clean text</b>Items 1, 1A and 7 of each 10-K are split into sentences, lower-cased, stripped of numbers and stop words (negations kept).</div>
+<div class="card step"><b>2 · Match</b>A sentence counts for a dimension when an <i>action</i> seed word sits within <span id="win"></span> words of an <i>object</i> word.</div>
+<div class="card step"><b>3 · Filter</b>Negated hits ("not able to quickly…") and off-topic sentences (pensions, cyber, accounting) are dropped.</div>
+<div class="card step"><b>4 · Score</b>Hits per 1,000 words per dimension; the index is the mean of the five z-scores.</div>
+</div>
+
+<h2>Test your own annual report</h2>
+<div class="card"><label class="drop" id="drop">Drop a 10-K here (.mhtml, .htm, .html or .txt) or click to choose<input type="file" id="file" accept=".mhtml,.mht,.htm,.html,.txt" hidden></label>
+<div class="row"><label><input type="checkbox" id="whole"> score the whole filing, not only Items 1, 1A and 7</label><span class="mut">Runs in your browser. The file is not uploaded anywhere.</span></div><div id="mine"></div></div>
+
+<h2>Coverage: matched sentences per dimension</h2>
+<div class="card"><div id="cov"></div><p class="mut" style="margin:8px 0 0">Dimensions with very few matches are flagged: treat their scores as unreliable until validated by hand or with the sentence-embedding stage.</p></div>
+
+<h2>Trend over time</h2>
+<div class="card"><div class="row"><label>Metric <select id="metric"></select></label><label><input type="checkbox" id="fcb" checked> show forecast</label><span class="leg" id="leg"></span></div><div id="trend"></div><p class="mut" style="margin:6px 0 0;font-size:13px">Dashed line = linear-trend extrapolation to the next two filing years; shaded band = 80% prediction interval. It extends the 8-year trend; it does not model what will happen.</p></div>
+
+<h2>Is the forecast any good? (backtest)</h2>
+<div class="card wrap"><p class="mut" style="margin-top:0">Each firm's trend is fitted on the early years and used to predict the last two filing years it never saw. Numbers are the average absolute error across firms (lower is better, best in blue). If "trend forecast" does not beat the naive columns, do not rely on the forecast.</p><div id="bt"></div></div>
+
+<h2>Dimension profile</h2>
+<div class="card"><div class="row"><label>Filing year <select id="by"></select></label><span class="mut">matched terms per 1,000 words</span></div><div id="bars"></div></div>
+
+<h2>All firm-years</h2>
+<div class="card wrap"><div id="heat"></div></div>
+
+<h2>Sentence explorer (audit trail)</h2>
+<div class="card"><div class="row"><select id="fd"></select><select id="ff"></select><select id="fy"></select><input id="fq" placeholder="search text…"><span class="mut" id="fc"></span></div><div id="list"></div></div>
+
+<h2>Dictionary used</h2>
+<div class="card" id="lex"></div>
+
+<h2>Read before you trust the numbers</h2>
+<div class="warn"><ul style="margin:0;padding-left:18px">
+<li>Seeds are from a literature review, not a validated dictionary. Validate with hand-labelled sentences (precision/recall) before publishing.</li>
+<li>Firms write 10-Ks in different styles: compare change <b>within</b> a firm over time (or use firm fixed effects) rather than levels across firms.</li>
+<li>Small year-to-year moves are noise. Decisiveness has too few matches for a dictionary method.</li>
+</ul></div>
+<p class="mut">Static page: all data is embedded; nothing is sent anywhere.</p>
+</main>
+<script>
+const D=__DATA__;
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dims=D.dims,firms=[...new Set(D.scores.map(r=>r.firm))].sort(),years=[...new Set(D.scores.map(r=>r.filing_year))].sort();
+const pal=['#2a6f97','#d1495b','#3a9e6f','#e0a526','#7a5ea8','#888'],col=f=>pal[firms.indexOf(f)%pal.length];
+const opts=(el,a)=>el.innerHTML=a.map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+$('#win').textContent=D.window;
+// coverage
+const cnt=Object.fromEntries(dims.map(d=>[d,D.sentences.filter(s=>s.d==d).length])),mx=Math.max(...Object.values(cnt),1);
+$('#cov').innerHTML=dims.map(d=>`<div class="row" style="margin:4px 0"><span style="width:110px">${d}</span><div style="flex:1;background:var(--bd);border-radius:6px;height:12px;min-width:120px"><div style="width:${cnt[d]/mx*100}%;background:var(--acc);height:12px;border-radius:6px"></div></div><b style="width:36px;text-align:right">${cnt[d]}</b>${cnt[d]<20?'<span class="badge">sparse</span>':''}</div><div class="mut" style="font-size:12px;margin:-2px 0 6px 0">${esc(D.defs[d])}</div>`).join('');
+// line chart
+function chart(el,series){const W=680,h=270,L=48,R=12,T=12,B=28;
+ const F=series.flatMap(s=>s.fc?s.fc.b:[]),xs=series.flatMap(s=>s.pts.map(p=>p[0])).concat(F.map(p=>p[0])),ys=series.flatMap(s=>s.pts.map(p=>p[1])).concat(F.flatMap(p=>[p[1],p[2]]));
+ const x0=Math.min(...xs),x1=Math.max(...xs);let y0=Math.min(0,...ys),y1=Math.max(0,...ys);if(y1==y0)y1=y0+1;const pd=(y1-y0)*.08;y1+=pd;if(y0<0)y0-=pd;
+ const X=x=>L+(x1==x0?.5:(x-x0)/(x1-x0))*(W-L-R),Y=y=>T+(1-(y-y0)/(y1-y0))*(h-T-B);let g='';
+ for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4;g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--bd)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" class="ax">${v.toFixed(2)}</text>`}
+ [...new Set(xs)].sort().forEach(x=>g+=`<text x="${X(x)}" y="${h-8}" text-anchor="middle" class="ax">${x}</text>`);
+ if(y0<0&&y1>0)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mut)" stroke-dasharray="3 3"/>`;
+ series.forEach(s=>{if(s.fc){const l=s.pts[s.pts.length-1],b=s.fc.b;g+=`<polygon fill="${s.color}" opacity=".14" points="${[[l[0],l[1],l[1]],...b].map(p=>X(p[0])+','+Y(p[2])).join(' ')} ${[[l[0],l[1],l[1]],...b].reverse().map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/><polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-dasharray="5 4" points="${[l,...s.fc.p].map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`+s.fc.p.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4" fill="var(--card)" stroke="${s.color}" stroke-width="2"><title>${s.name} ${p[0]} (forecast): ${p[1].toFixed(2)}</title></circle>`).join('')}g+=`<polyline fill="none" stroke="${s.color}" stroke-width="2.2" points="${s.pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`+s.pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4" fill="${s.color}"><title>${s.name} ${p[0]}: ${p[1].toFixed(2)}</title></circle>`).join('')});
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="trend chart">${g}</svg>`}
+opts($('#metric'),[['SCA_index','Index (z-score across all firm-years)'],['SCA_within_firm','Index (z-score within each firm)'],['SCA_cognitive','Cognitive sub-index'],['SCA_physical','Physical sub-index'],...dims.map(d=>[d,d+' (per 1,000 words)'])]);
+$('#leg').innerHTML=firms.map(f=>`<span><i style="background:${col(f)}"></i>${esc(f)}</span>`).join('');
+const trend=()=>{const m=$('#metric').value,on=$('#fcb').checked;chart($('#trend'),firms.map(f=>({name:f,color:col(f),pts:D.scores.filter(r=>r.firm==f).sort((a,b)=>a.filing_year-b.filing_year).map(r=>[r.filing_year,r[m]]),fc:on&&D.fc[f]&&D.fc[f][m]?{p:D.fc[f][m].pts,b:D.fc[f][m].b80}:null})))};
+$('#metric').onchange=trend;$('#fcb').onchange=trend;trend();
+const fy=Math.max(...years);
+$('#bt').innerHTML='<table><tr><th>Metric</th><th>Trend forecast</th><th>Last value</th><th>Firm average</th></tr>'+D.bt.map(r=>{const best=Math.min(r.trend,r.last,r.mean);const c=k=>`<td${r[k]==best?' style="font-weight:700;color:var(--acc)"':''}>${r[k].toFixed(2)}</td>`;return`<tr><td>${r.metric}</td>${c('trend')}${c('last')}${c('mean')}</tr>`}).join('')+'</table>';
+// grouped bars
+opts($('#by'),[['all','All years (average)'],...years.map(y=>[y,y])]);
+function bars(){const y=$('#by').value,W=680,h=270,L=20,B=28,T=12;
+ const val=(f,d)=>{const r=D.scores.filter(r=>r.firm==f&&(y=='all'||r.filing_year==y));return r.reduce((a,r)=>a+r[d],0)/Math.max(r.length,1)};
+ const m=Math.max(...firms.flatMap(f=>dims.map(d=>val(f,d))))*1.12||1,gw=(W-L-8)/dims.length,bw=Math.min(30,(gw-16)/firms.length);let g='';
+ dims.forEach((d,i)=>{const x0=L+i*gw+(gw-bw*firms.length)/2;firms.forEach((f,j)=>{const v=val(f,d),hh=v/m*(h-T-B);g+=`<rect x="${x0+j*bw}" y="${h-B-hh}" width="${bw-2}" height="${hh}" fill="${col(f)}" rx="2"><title>${f} · ${d}: ${v.toFixed(2)}</title></rect><text x="${x0+j*bw+bw/2-1}" y="${h-B-hh-4}" text-anchor="middle" class="ax">${v.toFixed(1)}</text>`});g+=`<text x="${L+i*gw+gw/2}" y="${h-10}" text-anchor="middle" class="ax">${d}</text>`});
+ $('#bars').innerHTML=`<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="dimension chart"><line x1="${L}" x2="${W}" y1="${h-B}" y2="${h-B}" stroke="var(--bd)"/>${g}</svg><div class="leg">${$('#leg').innerHTML}</div>`}
+$('#by').onchange=bars;bars();
+// heat table
+const cols=['SCA_index',...dims],rg=Object.fromEntries(cols.map(c=>{const v=D.scores.map(r=>r[c]);return[c,[Math.min(...v),Math.max(...v)]]}));
+$('#heat').innerHTML=`<table><tr><th>Firm</th><th>Year</th>${cols.map(c=>`<th>${c.replace('SCA_','')}</th>`).join('')}</tr>`+[...D.scores].sort((a,b)=>a.firm.localeCompare(b.firm)||a.filing_year-b.filing_year).map(r=>`<tr><td>${esc(r.firm)}</td><td>${r.filing_year}</td>${cols.map(c=>{const[a,b]=rg[c],p=b>a?(r[c]-a)/(b-a):0;return`<td style="background:color-mix(in srgb,var(--acc) ${Math.round(p*55)}%,transparent)">${r[c].toFixed(2)}</td>`}).join('')}</tr>`).join('')+'</table>';
+// explorer
+opts($('#fd'),[['','all dimensions'],...dims.map(d=>[d,d])]);opts($('#ff'),[['','all firms'],...firms.map(f=>[f,f])]);opts($('#fy'),[['','all years'],...years.map(y=>[y,y])]);
+function list(){const q=$('#fq').value.toLowerCase(),a=D.sentences.filter(s=>(!$('#fd').value||s.d==$('#fd').value)&&(!$('#ff').value||s.f==$('#ff').value)&&(!$('#fy').value||s.y==$('#fy').value)&&(!q||s.s.toLowerCase().includes(q)));
+ $('#fc').textContent=`${a.length} sentences${a.length>60?' (showing 60)':''}`;
+ $('#list').innerHTML=a.slice(0,60).map(s=>{let h=esc(s.s);s.t.split(', ').forEach(t=>{if(t)h=h.replace(new RegExp('\\b('+t.replace(/[^a-z]/gi,'')+')\\b','gi'),'<mark>$1</mark>')});return`<div class="sent"><small>${esc(s.f)} ${s.y} · ${s.d} · matched: ${esc(s.t)}</small>${h}</div>`}).join('')}
+['#fd','#ff','#fy'].forEach(i=>$(i).onchange=list);$('#fq').oninput=list;list();
+// ---- port start: browser version of sca/text.py + sca/score.py (same rules as the Python model)
+const CF=D.cfg,ST=new Set(CF.stop),EX=new Set(CF.exclude),NG=new Set(CF.negators),LX={},OB={},NR={};
+dims.forEach(d=>{LX[d]=new Set(D.seeds[d]);OB[d]=new Set(D.objects[d])});Object.entries(CF.narrow).forEach(([k,v])=>NR[k]=new Set(v));
+const toks=s=>{const w=s.toLowerCase().replace(/[-–—\/]/g,' ').replace(/[^a-z\s]/g,' ').split(/\s+/).filter(Boolean),o=[];
+ for(let i=0;i<w.length;){let hit=false;for(const k of [3,2]){for(const [ph,tk] of CF.bigrams){if(ph.length==k&&ph.every((x,j)=>w[i+j]===x)){o.push(tk);i+=k;hit=true;break}}if(hit)break}
+  if(!hit){if(!ST.has(w[i])&&w[i].length>1)o.push(w[i]);i++}}return o};
+const sents=raw=>raw.replace(/\ufffd/g,"'").replace(/\s+/g,' ').split(/(?<=[.!?])\s+(?=[A-Z“"(])/).filter(s=>{const n=s.split(' ').length;if(n<6||n>120)return false;let dg=0;for(const c of s)if(c>='0'&&c<='9')dg++;return dg/Math.max(s.length,1)<=.15});
+const secs=(raw,keep)=>{const re=/^\s*item\s+(\d{1,2}[AB]?)\s*[.:\-—–]/gim,h=[];let m;while((m=re.exec(raw)))h.push([m.index,m[1].toUpperCase()]);
+ if(!h.length)return raw;const best={};h.forEach(([p,it],i)=>{const e=i+1<h.length?h[i+1][0]:raw.length;if(keep.includes(it)&&(!(it in best)||e-p>best[it][1]-best[it][0]))best[it]=[p,e]});
+ const v=Object.values(best);return v.length?v.sort((a,b)=>a[0]-b[0]).map(([a,b])=>raw.slice(a,b)).join('\n'):raw};
+function scoreSent(t){const out={};if(t.some(x=>EX.has(x)))return out;
+ for(const d of dims){const ob=[];t.forEach((x,i)=>{if(OB[d].has(x))ob.push(i)});if(!ob.length)continue;
+  t.forEach((x,i)=>{if(!LX[d].has(x))return;const nr=NR[x],os=nr?ob.filter(j=>nr.has(t[j])):ob;
+   if(!os.some(j=>j!=i&&Math.abs(j-i)<=D.window))return;
+   if(t.slice(Math.max(0,i-CF.neg_window),i).some(y=>NG.has(y)))return;(out[d]=out[d]||[]).push(x)})}return out}
+function analyse(raw,whole){const S=sents(whole?raw:secs(raw,CF.sections));let nw=0;const cnt=Object.fromEntries(dims.map(d=>[d,0])),hits=[];
+ for(const s of S){const t=toks(s);nw+=t.length;const h=scoreSent(t);for(const d in h){cnt[d]+=h[d].length;hits.push({d,t:h[d].join(', '),s})}}
+ return{nw,ns:S.length,rate:Object.fromEntries(dims.map(d=>[d,1000*cnt[d]/Math.max(nw,1)])),hits}}
+// ---- port end
+const dec=(b,cs)=>{try{return new TextDecoder(cs,{fatal:true}).decode(b)}catch(e){return new TextDecoder('windows-1252').decode(b)}};
+const html2txt=h=>{h=h.replace(/<(script|style|ix:header)[\s\S]*?<\/\1>/gi,'').replace(/<\/(p|div|tr|li|h\d)>/gi,'\n').replace(/<[^>]+>/g,' ');const t=document.createElement('textarea');t.innerHTML=h;return t.value.replace(/\u00a0/g,' ').replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n')};
+function mhtmlToHtml(buf){const u8=new Uint8Array(buf);let bin='';for(let i=0;i<u8.length;i+=32768)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));
+ const bm=bin.match(/boundary="?([^"\r\n;]+)"?/i),parts=bm?bin.split('--'+bm[1]):[bin];
+ for(const p of parts){const he=p.search(/\r?\n\r?\n/);if(he<0)continue;const head=p.slice(0,he);if(!/content-type:\s*text\/html/i.test(head))continue;
+  const body=p.slice(he).replace(/^\r?\n\r?\n/,''),cte=(head.match(/content-transfer-encoding:\s*(\S+)/i)||[])[1]||'',cs=(head.match(/charset="?([\w-]+)/i)||[])[1]||'utf-8';let bytes;
+  if(/base64/i.test(cte)){bytes=Uint8Array.from(atob(body.replace(/\s+/g,'')),c=>c.charCodeAt(0))}
+  else if(/quoted-printable/i.test(cte)){const q=body.replace(/=\r?\n/g,''),a=[];for(let i=0;i<q.length;i++){if(q[i]==='='&&/^[0-9A-Fa-f]{2}$/.test(q.substr(i+1,2))){a.push(parseInt(q.substr(i+1,2),16));i+=2}else a.push(q.charCodeAt(i)&255)}bytes=Uint8Array.from(a)}
+  else bytes=Uint8Array.from(body,c=>c.charCodeAt(0)&255);
+  return dec(bytes,cs)}
+ return dec(u8,'utf-8')}
+const hl=(s,t)=>{let h=esc(s);t.split(', ').forEach(x=>{if(x)h=h.replace(new RegExp('\\b('+x.replace(/[^a-z]/gi,'')+')\\b','gi'),'<mark>$1</mark>')});return h};
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,sd=a=>{const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)))||1};
+let last=null;
+function showMine(){if(!last)return;const R=analyse(last.raw,$('#whole').checked),z={},rows=dims.map(d=>{const a=D.scores.map(r=>r[d]),m=mean(a),s=sd(a),pc=a.filter(x=>x<R.rate[d]).length/a.length;z[d]=(R.rate[d]-m)/s;const md=[...a].sort((x,y)=>x-y)[a.length>>1];return{d,v:R.rate[d],md,pc,n:R.hits.filter(h=>h.d==d).length}});
+ const idx=mean(dims.map(d=>z[d])),mx=Math.max(...rows.flatMap(r=>[r.v,r.md]),.01);
+ $('#mine').innerHTML=`<p><b>${esc(last.name)}</b>: ${R.nw.toLocaleString()} words scored in ${R.ns.toLocaleString()} sentences, ${R.hits.length} matched. Index vs the ${D.scores.length} filings in this dashboard: <b>${idx.toFixed(2)}</b> (0 = average).</p>`+(R.nw<15000?`<p class="warn" style="padding:8px 12px">Only ${R.nw.toLocaleString()} words were scored. Section extraction may have missed parts of the report; tick "score the whole filing" and compare.</p>`:'')+
+ `<div class="wrap"><table><tr><th>Dimension</th><th>Your report (per 1,000 words)</th><th></th><th>Dataset median</th><th>Higher than</th><th>Matches</th></tr>`+rows.map(r=>`<tr><td>${r.d}${r.n<5?'<span class="badge">few matches</span>':''}</td><td>${r.v.toFixed(2)}</td><td style="width:34%"><div class="bar" style="width:${r.v/mx*100}%;background:var(--acc)"></div><div class="bar" style="width:${r.md/mx*100}%;background:var(--mut);opacity:.5"></div></td><td>${r.md.toFixed(2)}</td><td>${Math.round(r.pc*100)}% of filings</td><td>${r.n}</td></tr>`).join('')+`</table></div><p class="mut" style="font-size:13px">Blue = your report, grey = dataset median. Dimensions with few matches are unreliable.</p>`+
+ `<div class="row"><label>Show sentences for <select id="md"><option value="">all dimensions</option>${dims.map(d=>`<option>${d}</option>`).join('')}</select></label></div><div id="ml"></div>`;
+ const ml=()=>{const f=$('#md').value,a=R.hits.filter(h=>!f||h.d==f);$('#ml').innerHTML=a.slice(0,60).map(h=>`<div class="sent"><small>${h.d} · matched: ${esc(h.t)}</small>${hl(h.s,h.t)}</div>`).join('')+(a.length>60?`<p class="mut">showing 60 of ${a.length}</p>`:'')};$('#md').onchange=ml;ml()}
+async function loadFile(f){const n=f.name.toLowerCase();$('#mine').innerHTML='<p class="mut">Reading…</p>';await new Promise(r=>setTimeout(r,30));
+ try{if(n.endsWith('.pdf'))throw new Error('PDF is not supported. Save the report as .mhtml or .txt.');const buf=await f.arrayBuffer();let raw;
+  if(n.endsWith('.txt'))raw=dec(new Uint8Array(buf),'utf-8');else if(n.endsWith('.mhtml')||n.endsWith('.mht'))raw=html2txt(mhtmlToHtml(buf));else raw=html2txt(dec(new Uint8Array(buf),'utf-8'));
+  last={raw,name:f.name};showMine()}catch(e){$('#mine').innerHTML=`<p class="warn" style="padding:8px 12px">${esc(e.message)}</p>`}}
+const dz=$('#drop');['dragenter','dragover'].forEach(e=>dz.addEventListener(e,x=>{x.preventDefault();dz.classList.add('drag')}));['dragleave','drop'].forEach(e=>dz.addEventListener(e,x=>{x.preventDefault();dz.classList.remove('drag')}));
+dz.addEventListener('drop',x=>{if(x.dataTransfer.files[0])loadFile(x.dataTransfer.files[0])});$('#file').onchange=x=>{if(x.target.files[0])loadFile(x.target.files[0])};$('#whole').onchange=showMine;
+// lexicon
+$('#lex').innerHTML=`<p class="mut" style="margin-top:0">Seed set: <b>${D.seeds_mode}</b>. Action words trigger a hit only near an object word.</p>`+dims.map(d=>`<p><b>${d}</b> <span class="mut">${D.cognitive.includes(d)?'cognitive':'physical'}</span><br>${D.seeds[d].map(w=>`<span class="chip">${esc(w)}</span>`).join('')}<br><span class="mut" style="font-size:12px">near: ${D.objects[d].map(esc).join(', ')}</span></p>`).join('');
+</script></body></html>
