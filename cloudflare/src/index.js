@@ -150,12 +150,12 @@ async function k10Analyze(env,filing,text,requested){
   let result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages,max_tokens:700,temperature:0,response_format:{type:"json_object"}});
   try{
    const parsed=k10ParseJson(readContent(result));
-   if(!parsed||parsed.id!==mod.id)throw new Error("AI response did not match requested module.");
+   if(!parsed||typeof parsed!=="object")throw new Error("AI response was not a JSON object.");
    return {...parsed,id:mod.id,name:mod.name,findings:Array.isArray(parsed.findings)?parsed.findings.slice(0,3):[],metrics:Array.isArray(parsed.metrics)?parsed.metrics:[],limitations:Array.isArray(parsed.limitations)?parsed.limitations:[]};
   }catch(firstError){
    result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:"Return only a valid compact JSON object for the requested SEC analysis. No markdown. No invented facts. Keep it very short."},{role:"user",content:JSON.stringify(input)}],max_tokens:1050,temperature:0,response_format:{type:"json_object"}});
    const parsed=k10ParseJson(readContent(result));
-   if(!parsed||parsed.id!==mod.id)throw new Error("AI retry returned an invalid module response: "+mod.id);
+   if(!parsed||typeof parsed!=="object")throw new Error("AI retry did not return a JSON object: "+mod.id);
    return {...parsed,id:mod.id,name:mod.name,findings:Array.isArray(parsed.findings)?parsed.findings.slice(0,3):[],metrics:Array.isArray(parsed.metrics)?parsed.metrics:[],limitations:Array.isArray(parsed.limitations)?parsed.limitations:[]};
   }
  };
