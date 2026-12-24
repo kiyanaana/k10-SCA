@@ -109,15 +109,21 @@ function filingRecords(submissions) {
 async function allCompanyFilings(cik, env) {
   const response = await secFetch(`${SEC_DATA}/submissions/CIK${cik}.json`, env);
   const submissions = await response.json();
-  const records = filingRecords(submissions);
-  for (const shard of submissions?.filings?.files || []) {
-    if (!shard.name || !shard.name.endsWith(".json")) continue;
+  const recentRecords = filingRecords(submissions);
+  const shardFiles = (submissions?.filings?.files || []).filter((shard) => shard.name && shard.name.toLowerCase().endsWith(".json"));
+  const shardResults = await Promise.all(shardFiles.map(async (shard) => {
     const historyResponse = await secFetch(`${SEC_DATA}/submissions/${shard.name}`, env);
-    records.push(...filingRecords(await historyResponse.json()));
-  }
+    return filingRecords(await historyResponse.json());
+  }));
+  const historicalRecords = shardResults.flat();
   const unique = new Map();
-  for (const row of records) if (row.accessionNumber) unique.set(row.accessionNumber, row);
-  return [...unique.values()].sort((a, b) => (b.filingDate || "").localeCompare(a.filingDate || ""));
+  for (const row of [...recentRecords, ...historicalRecords]) {
+    if (row.accessionNumber && (String(row.form).trim().toUpperCase() === "10-K" || String(row.form).trim().toUpperCase() === "10-K/A")) {
+      unique.set(row.accessionNumber, row);
+    }
+  }
+  const filings = [...unique.values()].sort((a, b) => (b.filingDate || "").localeCompare(a.filingDate || ""));
+  return { filings, diagnostics: { recent10K: recentRecords.length, historical10K: historicalRecords.length, historyFiles: shardFiles.length, years: [...new Set(filings.map((row) => (row.reportDate || row.filingDate || "").slice(0, 4)).filter(Boolean))].sort() } };
 }
 
 async function findFiling(cik, accession, env) {
@@ -188,7 +194,8 @@ async function route(request, env) {
     const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit") || 50)));
     if (year && (!/^\d{4}$/.test(year) || Number(year) < 1993 || Number(year) > 2100)) return error("Year must be between 1993 and 2100.");
     const company = await resolveCompany(query, env);
-    let records = await allCompanyFilings(company.cik, env);
+    const result = await allCompanyFilings(company.cik, env);
+    let records = result.filings;
     if (year) records = records.filter((r) => (r.reportDate || "").startsWith(year));
     const filings = records.slice(0, limit).map((row) => {
       const accession = row.accessionNumber;
@@ -196,7 +203,7 @@ async function route(request, env) {
       const filingUrl = document ? `${SEC_ARCHIVES}/${Number(company.cik)}/${accession.replace(/-/g, "")}/${document}` : null;
       return { ...row, cik: company.cik, company: company.name, ticker: company.ticker, filingUrl };
     });
-    return json({ company, count: filings.length, filings });
+    return json({ company, count: filings.length, filings, diagnostics: result.diagnostics });
   }
 
   const filingMatch = url.pathname.match(/^\/api\/filing\/(\d{1,10})\/(\d{10}-\d{2}-\d{6})$/);
