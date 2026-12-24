@@ -3,6 +3,20 @@ const SEC_DATA = "https://data.sec.gov";
 const SEC_ARCHIVES = "https://www.sec.gov/Archives/edgar/data";
 const MAX_TEXT_CHARS = 1_500_000;
 
+const DASHBOARD_HTML = String.raw`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>K10 EDGAR Research</title>
+<style>
+:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#20242b;background:#f5f6f8}*{box-sizing:border-box}body{margin:0}header{padding:28px max(5vw,24px);background:#111827;color:white}header small{letter-spacing:.16em;color:#9ca3af}h1{font-size:clamp(28px,4vw,42px);font-weight:600;margin:10px 0}main{max-width:1100px;margin:32px auto;padding:0 22px}.panel{background:white;border:1px solid #e5e7eb;border-radius:16px;padding:22px;margin-bottom:18px}label{display:block;font-size:13px;color:#6b7280;margin:0 0 7px}input,button{font:inherit;border-radius:9px;padding:12px;border:1px solid #d1d5db}input{width:100%;background:#fff}button{background:#111827;color:white;border:0;cursor:pointer}button:disabled{opacity:.5}.controls{display:grid;grid-template-columns:2fr 1fr auto;gap:12px;align-items:end}.muted{color:#6b7280;font-size:13px}.filing{padding:16px 0;border-top:1px solid #eee;display:flex;justify-content:space-between;gap:18px;align-items:center}.filing strong{display:block;margin-bottom:5px}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions a{color:#2563eb;font-size:13px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto;background:#f8fafc;padding:16px;border-radius:10px;font-size:12px}#status{margin-top:12px}.hidden{display:none}@media(max-width:650px){.controls{grid-template-columns:1fr}.filing{display:block}.actions{margin-top:12px}}
+</style></head><body><header><small>SEC EDGAR · RESEARCH WORKSPACE</small><h1>K10 Filing Explorer</h1><div class="muted">Search SEC submissions and retrieve individual reports on demand.</div></header>
+<main><section class="panel"><h2>Find a company</h2><div class="controls"><div><label for="company">Ticker or company</label><input id="company" value="WMT" placeholder="e.g. WMT"></div><div><label for="year">Fiscal/report year (optional)</label><input id="year" type="number" min="1993" max="2100" placeholder="e.g. 2023"></div><div><button id="search">Search filings</button></div></div><div id="status" class="muted">Search SEC filings by ticker or company name.</div></section>
+<section id="results" class="panel hidden"><h2 id="companyTitle">Filings</h2><div id="filings"></div></section><section id="reader" class="panel hidden"><div class="actions" style="justify-content:space-between"><h2 id="readerTitle">Filing text</h2><button id="closeReader">Close</button></div><pre id="text"></pre></section><p class="muted">Filing text is retrieved from SEC EDGAR only when you open a filing. Report documents are not saved by this application.</p></main>
+<script>
+const $=id=>document.getElementById(id);function status(message){$("status").textContent=message}
+$("search").addEventListener("click",async()=>{const query=$("company").value.trim();if(!query){status("Enter a ticker or company name.");return}$("search").disabled=true;status("Searching SEC submissions…");$("results").classList.add("hidden");try{const params=new URLSearchParams({query,limit:"100"});if($("year").value)params.set("year",$("year").value);const response=await fetch("/api/filings?"+params);const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||"Request failed");$("companyTitle").textContent=data.company.name+" ("+data.company.ticker+") · "+data.count+" filings";$("filings").innerHTML="";for(const f of data.filings){const row=document.createElement("div");row.className="filing";const info=document.createElement("div");const title=document.createElement("strong");title.textContent=f.form+" · "+(f.reportDate||"Report date unavailable");const meta=document.createElement("span");meta.className="muted";meta.textContent="Filed "+f.filingDate+" · "+f.accessionNumber;info.append(title,meta);const actions=document.createElement("div");actions.className="actions";const open=document.createElement("button");open.textContent="Retrieve text";open.addEventListener("click",()=>readFiling(f));const source=document.createElement("a");source.href=f.filingUrl;source.target="_blank";source.rel="noopener";source.textContent="SEC original";actions.append(open,source);row.append(info,actions);$("filings").append(row)}$("results").classList.remove("hidden");status("SEC filing metadata loaded. Filing documents have not been retrieved yet.")}catch(e){status("Error: "+e.message)}finally{$("search").disabled=false}});
+async function readFiling(f){$("reader").classList.remove("hidden");$("readerTitle").textContent=f.form+" · "+f.reportDate;$("text").textContent="Retrieving filing from SEC…";try{const response=await fetch("/api/filing/"+f.cik+"/"+f.accessionNumber);const data=await response.json();if(!response.ok)throw new Error(data.detail||"Retrieval failed");$("text").textContent=data.text+"\n\n---\nSource: "+data.documentUrl+"\nStorage: "+data.storage;$("reader").scrollIntoView({behavior:"smooth"})}catch(e){$("text").textContent="Error: "+e.message}}
+$("closeReader").addEventListener("click",()=>$("reader").classList.add("hidden"));
+</script></body></html>`;
+
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -224,11 +238,13 @@ export default {
         response.headers.set("Pragma", "no-cache");
         return response;
       }
-      const assetResponse = await env.ASSETS.fetch(request);
-      const headers = new Headers(assetResponse.headers);
-      headers.set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-      headers.set("Pragma", "no-cache");
-      return new Response(assetResponse.body, { status: assetResponse.status, headers });
+      return new Response(DASHBOARD_HTML, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+          "Pragma": "no-cache"
+        }
+      });
     } catch (err) {
       return json({ detail: err.message || "Unexpected server error." }, err.status || 502);
     }
