@@ -421,8 +421,8 @@ async function extractHtmlText(response) {
           return;
         }
         if (blockTags.has(tag)) {
-          element.before("\\n", { html: false });
-          element.after("\\n", { html: false });
+          element.before("\n", { html: false });
+          element.after("\n", { html: false });
         }
       },
       text(part) {
@@ -433,7 +433,7 @@ async function extractHtmlText(response) {
       }
     });
   await rewriter.transform(response).arrayBuffer();
-  return chunks.join("").replace(/[ \\t]+/g, " ").replace(/\\n{3,}/g, "\\n\\n").trim();
+  return chunks.join("").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 async function route(request, env) {
   const url = new URL(request.url);
