@@ -116,17 +116,7 @@ def all_company_filings(cik: str) -> list[dict[str, Any]]:
     return sorted(unique.values(), key=lambda r: r.get("filingDate") or "", reverse=True)
 
 
-@app.get("/")
-def root():
-    return {
-        "service": "K10 EDGAR API",
-        "status": "online",
-        "docs": "/docs",
-        "policy": "Filing documents are fetched on demand and are not persisted by this service.",
-    }
-
-
-@app.get("/health")
+@app.get("/")\ndef root():\n    dashboard = Path(__file__).parent / "static" / "index.html"\n    return FileResponse(dashboard)\n\n\n@app.get("/health")
 def health():
     return {"status": "ok"}
 
