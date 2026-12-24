@@ -19,19 +19,8 @@ function error(message, status = 400) {
   return json({ detail: message }, status);
 }
 
-function authorized(request, env) {
-  const expected = env.DASHBOARD_PASSWORD;
-  if (!expected) return { ok: false, status: 503, message: "Dashboard is not configured. Add the DASHBOARD_PASSWORD secret in Cloudflare Worker settings." };
-  const header = request.headers.get("Authorization") || "";
-  if (!header.startsWith("Basic ")) return { ok: false, status: 401 };
-  try {
-    const decoded = atob(header.slice(6));
-    const split = decoded.indexOf(":");
-    const username = decoded.slice(0, split);
-    const password = decoded.slice(split + 1);
-    if (split > 0 && username === "k10" && password === expected) return { ok: true };
-  } catch (_) {}
-  return { ok: false, status: 401 };
+function authorized() {
+  return { ok: true };
 }
 
 async function secFetch(url, env) {
