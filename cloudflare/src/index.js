@@ -25,7 +25,7 @@ function k10ParseJson(value){
  return JSON.parse(raw.slice(a,b+1));
 }
 
-function xbrlAnnualValue(companyFacts,tags,targetEnd,kind,previous){
+function xbrlAnnualValue(companyFacts,tags,targetEnd,kind,previous,accession,filingDate){
  const gaap=companyFacts&&companyFacts.facts&&companyFacts.facts["us-gaap"];
  if(!gaap)return null;
  const all=[];
@@ -34,25 +34,32 @@ function xbrlAnnualValue(companyFacts,tags,targetEnd,kind,previous){
   const units=fact.units.USD||fact.units.usd||[];
   for(const entry of units){
    if(entry.form!=="10-K"&&entry.form!=="10-K/A")continue;
-   if(!entry.end)continue;
+   if(!entry.end||!entry.filed||entry.filed>filingDate)continue;
    if(kind==="duration"){
     if(!entry.start)continue;
     const days=(Date.parse(entry.end)-Date.parse(entry.start))/86400000;
     if(days<300||days>400)continue;
    }else if(entry.start)continue;
-   if(previous ? entry.end>=targetEnd : entry.end!==targetEnd)continue;
-   all.push(entry);
+   if(previous){
+    const gap=(Date.parse(targetEnd)-Date.parse(entry.end))/86400000;
+    if(gap<300||gap>400)continue;
+   }else if(entry.end!==targetEnd)continue;
+   all.push({entry,tag});
   }
   if(all.length)break;
  }
  if(!all.length)return null;
- all.sort((a,b)=>String(b.end).localeCompare(String(a.end))||String(b.filed||"").localeCompare(String(a.filed||"")));
- return {value:Number(all[0].val),end:all[0].end,tag:tags.find(t=>gaap[t]&&gaap[t].units&&(gaap[t].units.USD||[]).length),unit:"USD"};
+ all.sort((a,b)=>{
+  const aExact=a.entry.accn===accession?1:0,bExact=b.entry.accn===accession?1:0;
+  return bExact-aExact||String(b.entry.end).localeCompare(String(a.entry.end))||String(b.entry.filed||"").localeCompare(String(a.entry.filed||""));
+ });
+ return {value:Number(all[0].entry.val),end:all[0].entry.end,tag:all[0].tag,unit:"USD",accession:all[0].entry.accn,filed:all[0].entry.filed};
 }
-async function k10XbrlMetrics(env,cik,accession,reportDate){
+async function k10XbrlMetrics(env,filing){
+ const cik=filing.cik,accession=filing.accessionNumber,reportDate=filing.reportDate;
  const factsUrl=SEC_DATA+"/api/xbrl/companyfacts/CIK"+cik+".json";
  const response=await secFetch(factsUrl,env),facts=await response.json();
- const get=(tags,kind,previous)=>xbrlAnnualValue(facts,tags,reportDate,kind,previous);
+ const get=(tags,kind,previous)=>xbrlAnnualValue(facts,tags,reportDate,kind,previous,accession,filing.filingDate);
  const revenueTags=["RevenueFromContractWithCustomerExcludingAssessedTax","Revenues","SalesRevenueNet","SalesRevenueGoodsNet"];
  const cogsTags=["CostOfRevenue","CostOfGoodsAndServicesSold","CostOfGoodsSold"];
  const opIncomeTags=["OperatingIncomeLoss"];
@@ -106,7 +113,7 @@ async function k10Analyze(env,filing,text,requested){
  const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:system},{role:"user",content:JSON.stringify(input)}],max_tokens:4500,temperature:0.1,response_format:{type:"json_object"}});
  const content=result&&result.response?result.response:(result&&result.choices&&result.choices[0]&&result.choices[0].message?result.choices[0].message.content:(result&&result.output_text));
  const parsed=k10ParseJson(content);
- let xbrl=null,xbrlError=null;try{xbrl=await k10XbrlMetrics(env,filing.cik,filing.accessionNumber,filing.reportDate);}catch(err){xbrlError=err.message||"SEC XBRL facts could not be retrieved.";}const modules=parsed.modules||[];for(const m of modules){if(xbrl&&m.id==="inventory_logistics")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Inventory turnover","Days inventory outstanding (DIO)","Days sales outstanding (DSO)","Days payable outstanding (DPO)","Cash conversion cycle"].includes(v.name))];if(xbrl&&m.id==="operational_performance")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Revenue","Cost of revenue","Operating income","Operating margin","Revenue growth","Working capital","Asset turnover"].includes(v.name))];}return {model:"@cf/zai-org/glm-4.7-flash",analysis_version:"k10-sec-alpha-2",analyzed_at:new Date().toISOString(),source:{type:"sec_filing",document_url:filing.documentUrl,filing_date:filing.filingDate,report_date:filing.reportDate,accession:filing.accessionNumber},evidence_passages_considered:passages,xbrl_metrics:xbrl,xbrl_error:xbrlError,modules,overall_summary:parsed.overall_summary||"",cross_module_observations:parsed.cross_module_observations||[],data_gaps:parsed.data_gaps||[],limitations:["Textual analysis is limited to extracted SEC filing disclosures and selected evidence passages.","Keyword-based passage retrieval can miss relevant evidence; no match does not prove a capability is absent.","AI interpretations require validation before academic or investment use."]};
+ let xbrl=null,xbrlError=null;try{xbrl=await k10XbrlMetrics(env,filing);}catch(err){xbrlError=err.message||"SEC XBRL facts could not be retrieved.";}const modules=parsed.modules||[];for(const m of modules){if(xbrl&&m.id==="inventory_logistics")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Inventory turnover","Days inventory outstanding (DIO)","Days sales outstanding (DSO)","Days payable outstanding (DPO)","Cash conversion cycle"].includes(v.name))];if(xbrl&&m.id==="operational_performance")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Revenue","Cost of revenue","Operating income","Operating margin","Revenue growth","Working capital","Asset turnover"].includes(v.name))];}return {model:"@cf/zai-org/glm-4.7-flash",analysis_version:"k10-sec-alpha-2",analyzed_at:new Date().toISOString(),source:{type:"sec_filing",document_url:filing.documentUrl,filing_date:filing.filingDate,report_date:filing.reportDate,accession:filing.accessionNumber},evidence_passages_considered:passages,xbrl_metrics:xbrl,xbrl_error:xbrlError,modules,overall_summary:parsed.overall_summary||"",cross_module_observations:parsed.cross_module_observations||[],data_gaps:parsed.data_gaps||[],limitations:["Textual analysis is limited to extracted SEC filing disclosures and selected evidence passages.","Keyword-based passage retrieval can miss relevant evidence; no match does not prove a capability is absent.","AI interpretations require validation before academic or investment use."]};
 }
 
 
