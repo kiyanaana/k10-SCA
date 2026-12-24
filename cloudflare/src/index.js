@@ -12,10 +12,24 @@ const ANALYSIS_MODULES = [
 {id:"supply_chain_agility",name:"Supply Chain Agility & Adaptability",focus:"Alertness: detecting change; Accessibility: access to relevant information/resources; Decisiveness: committing to action; Swiftness: executing quickly; Flexibility: adapting processes, suppliers, capacity or resources",terms:["monitor","detect","anticipat","forecast","visibility","real time","decision","rapid","quickly","agil","flexib","adapt","reconfigur","responsive"]}
 ];
 function k10Evidence(text,moduleIds){
- const paragraphs=String(text||"").split(/\n{1,2}/).map(x=>x.trim()).filter(x=>x.length>=70),seen=new Set();
+ const source=String(text||"").replace(/\r/g,"");
+ const blocks=source.split(/\n+/).map(x=>x.trim()).filter(x=>x.length>=70);
+ const paragraphs=[];
+ for(const block of blocks){
+  if(block.length<=1800){paragraphs.push(block);continue;}
+  const sentences=block.match(/[^.!?]+[.!?]+(?:["'’”)]*)|[^.!?]+$/g)||[block];
+  let group="";
+  for(const sentence of sentences){
+   const next=(group+" "+sentence.trim()).trim();
+   if(group&&next.length>1250){if(group.length>=70)paragraphs.push(group);group=sentence.trim();}
+   else group=next;
+  }
+  if(group.length>=70)paragraphs.push(group);
+ }
+ const seen=new Set();
  return ANALYSIS_MODULES.filter(m=>moduleIds.includes(m.id)).map(m=>{
   const ranked=paragraphs.map((p,i)=>({p,i,h:m.terms.filter(t=>p.toLowerCase().includes(t)).length})).filter(x=>x.h>0).sort((a,b)=>b.h-a.h||a.i-b.i),passages=[];
-  for(const x of ranked){const k=x.p.slice(0,200).toLowerCase();if(seen.has(k))continue;seen.add(k);passages.push(x.p.slice(0,1600));if(passages.length===5)break;}
+  for(const x of ranked){const k=x.p.slice(0,200).toLowerCase();if(seen.has(k))continue;seen.add(k);passages.push(x.p.slice(0,1600));if(passages.length===8)break;}
   return {id:m.id,name:m.name,passages};
  });
 }
@@ -396,11 +410,21 @@ function extractItem(text, item) {
 async function extractHtmlText(response) {
   const chunks = [];
   let length = 0;
-  const blockTags = "p,div,br,tr,td,th,h1,h2,h3,h4,h5,li,section,article";
+  const blockTags = new Set(["p","div","br","tr","td","th","h1","h2","h3","h4","h5","li","section","article"]);
   const rewriter = new HTMLRewriter()
-    .on("script,style,noscript,ix\\:header", { element(element) { element.remove(); } })
-    .on(blockTags, { element(element) { element.before("\\n"); element.after("\\n"); } })
+    .on("script,style,noscript", { element(element) { element.remove(); } })
     .on("*", {
+      element(element) {
+        const tag = String(element.tagName || "").toLowerCase();
+        if (tag === "ix:header" || tag === "ix:hidden" || tag === "ix:footnote") {
+          element.remove();
+          return;
+        }
+        if (blockTags.has(tag)) {
+          element.before("\\n", { html: false });
+          element.after("\\n", { html: false });
+        }
+      },
       text(part) {
         if (length >= MAX_TEXT_CHARS) return;
         const piece = part.text.slice(0, MAX_TEXT_CHARS - length);
@@ -409,9 +433,8 @@ async function extractHtmlText(response) {
       }
     });
   await rewriter.transform(response).arrayBuffer();
-  return chunks.join("").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  return chunks.join("").replace(/[ \\t]+/g, " ").replace(/\\n{3,}/g, "\\n\\n").trim();
 }
-
 async function route(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/health") return json({ status: "ok" });
