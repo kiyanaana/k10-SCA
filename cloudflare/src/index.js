@@ -201,11 +201,11 @@ pre{border:1px solid #e6ebf2;background:#f7f9fc;color:#34445c;line-height:1.6}
 .hidden{display:none}
 @media(max-width:760px){header{padding:32px 22px}main{margin:22px auto 50px;padding:0 14px}.panel{padding:19px;border-radius:13px}.controls{grid-template-columns:1fr;gap:12px}#search{width:100%}.year-options{grid-template-columns:repeat(2,minmax(0,1fr));max-height:260px}.filing{display:block;padding:15px 0}.actions{margin-top:12px}.metric{grid-template-columns:1fr 1fr}.metric span:last-child{grid-column:1/-1}}
 </style></head><body><header><small>SEC EDGAR · RESEARCH WORKSPACE</small><h1>K10 Supply Chain &amp; Operations Intelligence</h1><div class="muted">Analyze SEC disclosures across six supply chain and operations domains.</div></header>
-<main><section class="panel"><h2>Find a company</h2><div class="controls"><div><label for="company">Ticker or company</label><input id="company" value="WMT" placeholder="e.g. WMT"></div><div><button id="search">Search filings</button></div></div><div id="yearFilter" class="year-filter"></div><div id="status" class="muted">Choose a year or leave All years selected, then search SEC filings.</div></section>
+<main><section class="panel"><h2>Find a company</h2><div class="controls"><div><label for="company">Ticker or company</label><input id="company" value="WMT" placeholder="e.g. WMT"></div><div><button id="search">Search filings</button></div></div><div id="yearFilter" class="year-filter"></div><div id="status" class="muted">Choose a report year or select All years, then search SEC filings.</div></section>
 <section id="results" class="panel hidden"><h2 id="companyTitle">Filings</h2><div id="filings"></div></section><section id="analysis" class="panel hidden"><div class="actions" style="justify-content:space-between"><h2>K10 analytical report</h2><button id="closeAnalysis">Close</button></div><div id="analysisMeta" class="muted"></div><div id="analysisOutput" class="report"></div></section><section id="reader" class="panel hidden"><div class="actions" style="justify-content:space-between"><h2 id="readerTitle">Filing text</h2><button id="closeReader">Close</button></div><pre id="text"></pre></section><p class="muted">Filing text is retrieved from SEC EDGAR only when you open a filing. Report documents are not saved by this application.</p></main>
 <script>
 const $=id=>document.getElementById(id);function status(message){$("status").textContent=message}
-let currentFilings=[];let selectedYears=null;
+let currentFilings=[];let selectedYears=new Set([String(new Date().getFullYear())]);
 function availableYears(){const last=new Date().getFullYear();return Array.from({length:last-1992},(_,i)=>String(last-i));}
 function renderYearFilter(){
  const root=$("yearFilter");root.replaceChildren();const years=availableYears();
@@ -319,9 +319,22 @@ async function secFetch(url, env) {
   return response;
 }
 
+async function cachedSecJson(url, env, ttl = 3600) {
+  const cache = caches.default;
+  const key = new Request(url, { method: "GET" });
+  const cached = await cache.match(key);
+  if (cached) return cached.json();
+  const response = await secFetch(url, env);
+  const payload = await response.json();
+  const stored = new Response(JSON.stringify(payload), {
+    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=" + ttl }
+  });
+  await cache.put(key, stored);
+  return payload;
+}
+
 async function companyIndex(env) {
-  const response = await secFetch(SEC_TICKERS_URL, env);
-  const raw = await response.json();
+  const raw = await cachedSecJson(SEC_TICKERS_URL, env, 86400);
   return Object.values(raw).map((item) => ({
     cik: String(Number(item.cik_str)).padStart(10, "0"),
     ticker: item.ticker || "",
@@ -358,15 +371,25 @@ function filingRecords(submissions) {
   return records;
 }
 
-async function allCompanyFilings(cik, env) {
-  const response = await secFetch(`${SEC_DATA}/submissions/CIK${cik}.json`, env);
-  const submissions = await response.json();
+async function allCompanyFilings(cik, env, requestedYears = []) {
+  const submissions = await cachedSecJson(`${SEC_DATA}/submissions/CIK${cik}.json`, env, 3600);
   const recentRecords = filingRecords(submissions);
-  const shardFiles = (submissions?.filings?.files || []).filter((shard) => shard.name && shard.name.toLowerCase().endsWith(".json"));
-  // A slow or unavailable history shard must not leave the dashboard spinning forever.
+  let shardFiles = (submissions?.filings?.files || []).filter((shard) => shard.name && shard.name.toLowerCase().endsWith(".json"));
+  // Historical shards are filtered by filing-date coverage. A one-year report search
+  // needs only nearby filing years because annual reports are normally filed the
+  // following calendar year.
+  if (requestedYears.length) {
+    const minYear = Math.min(...requestedYears.map(Number)) - 1;
+    const maxYear = Math.max(...requestedYears.map(Number)) + 1;
+    shardFiles = shardFiles.filter((shard) => {
+      const from = Number(String(shard.filingFrom || "").slice(0, 4));
+      const to = Number(String(shard.filingTo || "").slice(0, 4));
+      return !from || !to || (to >= minYear && from <= maxYear);
+    });
+  }
   const shardResults = await Promise.allSettled(shardFiles.map(async (shard) => {
-    const historyResponse = await secFetch(`${SEC_DATA}/submissions/${shard.name}`, env);
-    return { name: shard.name, records: filingRecords(await historyResponse.json()) };
+    const raw = await cachedSecJson(`${SEC_DATA}/submissions/${shard.name}`, env, 86400);
+    return { name: shard.name, records: filingRecords(raw) };
   }));
   const historicalRecords = [];
   const historyErrors = [];
@@ -377,9 +400,7 @@ async function allCompanyFilings(cik, env) {
   }
   const unique = new Map();
   for (const row of [...recentRecords, ...historicalRecords]) {
-    if (row.accessionNumber && (String(row.form).trim().toUpperCase() === "10-K" || String(row.form).trim().toUpperCase() === "10-K/A")) {
-      unique.set(row.accessionNumber, row);
-    }
+    if (row.accessionNumber && (String(row.form).trim().toUpperCase() === "10-K" || String(row.form).trim().toUpperCase() === "10-K/A")) unique.set(row.accessionNumber, row);
   }
   const filings = [...unique.values()].sort((a, b) => (b.filingDate || "").localeCompare(a.filingDate || ""));
   return { filings, diagnostics: { recent10K: recentRecords.filter((r) => /^10-K/.test(String(r.form))).length, historical10K: historicalRecords.length, historyFiles: shardFiles.length, historyErrors, years: [...new Set(filings.map((row) => (row.reportDate || row.filingDate || "").slice(0, 4)).filter(Boolean))].sort() } };
@@ -482,7 +503,7 @@ async function route(request, env) {
     if (year && (!/^\d{4}$/.test(year) || Number(year) < 1993 || Number(year) > 2100)) return error("Year must be between 1993 and 2100.");
     if (years.some(y=>!/^\d{4}$/.test(y)||Number(y)<1993||Number(y)>2100)) return error("Each selected year must be between 1993 and 2100.");
     const company = await resolveCompany(query, env);
-    const result = await allCompanyFilings(company.cik, env);
+    const result = await allCompanyFilings(company.cik, env, years.length ? years : (year ? [year] : []));
     let records = result.filings;
     if (years.length) records = records.filter(r=>years.includes((r.reportDate||"").slice(0,4)));
     else if (year) records = records.filter((r) => (r.reportDate || "").startsWith(year));
