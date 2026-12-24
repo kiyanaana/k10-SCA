@@ -125,11 +125,10 @@ function extractItem(text, item) {
   const startMatch = heading.exec(text);
   if (!startMatch) throw Object.assign(new Error("Could not reliably locate Item " + normalized + " in this filing."), { status: 404 });
   const start = startMatch.index;
+  const afterHeading = start + startMatch[0].length;
   const nextHeading = /^\s*item\s+\d{1,2}[A-Z]?\.?\s+[^\n]{0,180}$/im;
-  nextHeading.lastIndex = heading.lastIndex;
-  const rest = text.slice(heading.lastIndex);
-  const endMatch = nextHeading.exec(rest);
-  const end = endMatch ? heading.lastIndex + endMatch.index : Math.min(text.length, start + 250_000);
+  const endMatch = nextHeading.exec(text.slice(afterHeading));
+  const end = endMatch ? afterHeading + endMatch.index : Math.min(text.length, start + 250_000);
   return text.slice(start, end).trim();
 }
 
@@ -139,7 +138,7 @@ async function extractHtmlText(response) {
   const blockTags = "p,div,br,tr,td,th,h1,h2,h3,h4,h5,li,section,article";
   const rewriter = new HTMLRewriter()
     .on("script,style,noscript,ix\\:header", { element(element) { element.remove(); } })
-    .on(blockTags, { element(element) { element.after("\\n"); } })
+    .on(blockTags, { element(element) { element.after("\n"); } })
     .on("body", {
       text(part) {
         if (length >= MAX_TEXT_CHARS) return;
