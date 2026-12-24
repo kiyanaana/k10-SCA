@@ -319,18 +319,23 @@ async function secFetch(url, env) {
   return response;
 }
 
+const SEC_JSON_CACHE = new Map();
+
 async function cachedSecJson(url, env, ttl = 3600) {
-  const cache = caches.default;
-  const key = new Request(url, { method: "GET" });
-  const cached = await cache.match(key);
-  if (cached) return cached.json();
-  const response = await secFetch(url, env);
-  const payload = await response.json();
-  const stored = new Response(JSON.stringify(payload), {
-    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=" + ttl }
-  });
-  await cache.put(key, stored);
-  return payload;
+  const now = Date.now();
+  const cached = SEC_JSON_CACHE.get(url);
+  if (cached && cached.expiresAt > now) return cached.promise;
+  const promise = (async () => {
+    const response = await secFetch(url, env);
+    return response.json();
+  })();
+  SEC_JSON_CACHE.set(url, { promise, expiresAt: now + ttl * 1000 });
+  try {
+    return await promise;
+  } catch (err) {
+    SEC_JSON_CACHE.delete(url);
+    throw err;
+  }
 }
 
 async function companyIndex(env) {
