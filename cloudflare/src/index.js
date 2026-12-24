@@ -24,6 +24,73 @@ function k10ParseJson(value){
  if(a<0||b<=a)throw new Error("AI response was not valid JSON.");
  return JSON.parse(raw.slice(a,b+1));
 }
+
+function xbrlAnnualValue(companyFacts,tags,targetEnd,kind,previous){
+ const gaap=companyFacts&&companyFacts.facts&&companyFacts.facts["us-gaap"];
+ if(!gaap)return null;
+ const all=[];
+ for(const tag of tags){
+  const fact=gaap[tag];if(!fact||!fact.units)continue;
+  const units=fact.units.USD||fact.units.usd||[];
+  for(const entry of units){
+   if(entry.form!=="10-K"&&entry.form!=="10-K/A")continue;
+   if(!entry.end)continue;
+   if(kind==="duration"){
+    if(!entry.start)continue;
+    const days=(Date.parse(entry.end)-Date.parse(entry.start))/86400000;
+    if(days<300||days>400)continue;
+   }else if(entry.start)continue;
+   if(previous ? entry.end>=targetEnd : entry.end!==targetEnd)continue;
+   all.push(entry);
+  }
+  if(all.length)break;
+ }
+ if(!all.length)return null;
+ all.sort((a,b)=>String(b.end).localeCompare(String(a.end))||String(b.filed||"").localeCompare(String(a.filed||"")));
+ return {value:Number(all[0].val),end:all[0].end,tag:tags.find(t=>gaap[t]&&gaap[t].units&&(gaap[t].units.USD||[]).length),unit:"USD"};
+}
+async function k10XbrlMetrics(env,cik,accession,reportDate){
+ const factsUrl=SEC_DATA+"/api/xbrl/companyfacts/CIK"+cik+".json";
+ const response=await secFetch(factsUrl,env),facts=await response.json();
+ const get=(tags,kind,previous)=>xbrlAnnualValue(facts,tags,reportDate,kind,previous);
+ const revenueTags=["RevenueFromContractWithCustomerExcludingAssessedTax","Revenues","SalesRevenueNet","SalesRevenueGoodsNet"];
+ const cogsTags=["CostOfRevenue","CostOfGoodsAndServicesSold","CostOfGoodsSold"];
+ const opIncomeTags=["OperatingIncomeLoss"];
+ const inventoryTags=["InventoryNet","InventoryFinishedGoods","Inventories"];
+ const arTags=["AccountsReceivableNetCurrent","AccountsReceivableNet"];
+ const apTags=["AccountsPayableCurrent","AccountsPayable"];
+ const assetsTags=["Assets"],currentAssetsTags=["AssetsCurrent"],currentLiabilitiesTags=["LiabilitiesCurrent"];
+ const revenue=get(revenueTags,"duration",false),priorRevenue=get(revenueTags,"duration",true);
+ const cogs=get(cogsTags,"duration",false),opIncome=get(opIncomeTags,"duration",false);
+ const inventory=get(inventoryTags,"instant",false),priorInventory=get(inventoryTags,"instant",true);
+ const receivables=get(arTags,"instant",false),priorReceivables=get(arTags,"instant",true);
+ const payables=get(apTags,"instant",false),priorPayables=get(apTags,"instant",true);
+ const assets=get(assetsTags,"instant",false),priorAssets=get(assetsTags,"instant",true);
+ const currentAssets=get(currentAssetsTags,"instant",false),currentLiabilities=get(currentLiabilitiesTags,"instant",false);
+ const metrics=[];
+ const add=(name,value,unit,formula,available)=>metrics.push({name,value:value===null||!Number.isFinite(value)?null:Number(value.toFixed(4)),unit,formula,data_availability:available?"available":"unavailable"});
+ add("Revenue",revenue?revenue.value:null,"USD","Reported annual revenue from SEC XBRL.",!!revenue);
+ add("Cost of revenue",cogs?cogs.value:null,"USD","Reported annual cost of revenue / cost of goods sold.",!!cogs);
+ add("Operating income",opIncome?opIncome.value:null,"USD","Reported annual operating income.",!!opIncome);
+ add("Operating margin",revenue&&opIncome&&revenue.value!==0?opIncome.value/revenue.value*100:null,"%","Operating income ÷ revenue × 100.",!!(revenue&&opIncome&&revenue.value!==0));
+ add("Revenue growth",revenue&&priorRevenue&&priorRevenue.value!==0?(revenue.value-priorRevenue.value)/Math.abs(priorRevenue.value)*100:null,"%","(Current-year revenue − prior-year revenue) ÷ prior-year revenue × 100.",!!(revenue&&priorRevenue&&priorRevenue.value!==0));
+ add("Working capital",currentAssets&&currentLiabilities?currentAssets.value-currentLiabilities.value:null,"USD","Current assets − current liabilities.",!!(currentAssets&&currentLiabilities));
+ const avgInv=inventory&&priorInventory?(inventory.value+priorInventory.value)/2:null;
+ const avgAR=receivables&&priorReceivables?(receivables.value+priorReceivables.value)/2:null;
+ const avgAP=payables&&priorPayables?(payables.value+priorPayables.value)/2:null;
+ const avgAssets=assets&&priorAssets?(assets.value+priorAssets.value)/2:null;
+ add("Inventory turnover",avgInv&&cogs?cogs.value/avgInv:null,"times/year","Annual cost of revenue ÷ average beginning/ending inventory.",!!(avgInv&&cogs));
+ const dio=avgInv&&cogs&&cogs.value>0?avgInv/cogs.value*365:null;
+ const dso=avgAR&&revenue&&revenue.value>0?avgAR/revenue.value*365:null;
+ const dpo=avgAP&&cogs&&cogs.value>0?avgAP/cogs.value*365:null;
+ add("Days inventory outstanding (DIO)",dio,"days","Average inventory ÷ annual cost of revenue × 365.",dio!==null);
+ add("Days sales outstanding (DSO)",dso,"days","Average accounts receivable ÷ annual revenue × 365.",dso!==null);
+ add("Days payable outstanding (DPO)",dpo,"days","Average accounts payable ÷ annual cost of revenue × 365.",dpo!==null);
+ add("Cash conversion cycle",dio!==null&&dso!==null&&dpo!==null?dio+dso-dpo:null,"days","DIO + DSO − DPO.",dio!==null&&dso!==null&&dpo!==null);
+ add("Asset turnover",avgAssets&&revenue?revenue.value/avgAssets:null,"times/year","Annual revenue ÷ average total assets.",!!(avgAssets&&revenue));
+ return {source:factsUrl,period:reportDate,accession,metrics,notes:["Metrics are calculated only when the corresponding SEC XBRL facts are available.","Inventory turnover and cash conversion metrics use annual cost of revenue as a COGS proxy where the company reports cost of revenue.","Average balance metrics require both current and prior annual balance-sheet values; missing inputs produce unavailable metrics."]};
+}
+
 async function k10Analyze(env,filing,text,requested){
  if(!env.AI||typeof env.AI.run!=="function")throw Object.assign(new Error("Workers AI binding is not enabled."),{status:503});
  const ids=requested&&requested.length?requested.filter(id=>ANALYSIS_MODULES.some(m=>m.id===id)):ANALYSIS_MODULES.map(m=>m.id);
@@ -39,7 +106,7 @@ async function k10Analyze(env,filing,text,requested){
  const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:system},{role:"user",content:JSON.stringify(input)}],max_tokens:4500,temperature:0.1,response_format:{type:"json_object"}});
  const content=result&&result.response?result.response:(result&&result.choices&&result.choices[0]&&result.choices[0].message?result.choices[0].message.content:(result&&result.output_text));
  const parsed=k10ParseJson(content);
- return {model:"@cf/zai-org/glm-4.7-flash",analysis_version:"k10-sec-alpha-1",analyzed_at:new Date().toISOString(),source:{type:"sec_filing",document_url:filing.documentUrl,filing_date:filing.filingDate,report_date:filing.reportDate,accession:filing.accessionNumber},evidence_passages_considered:passages,modules:parsed.modules||[],overall_summary:parsed.overall_summary||"",cross_module_observations:parsed.cross_module_observations||[],data_gaps:parsed.data_gaps||[],limitations:["This release analyzes SEC filing text and does not yet extract all XBRL facts or independently verify company statements.","Keyword-based passage retrieval can miss relevant evidence; no match does not prove a capability is absent.","AI interpretations require validation before academic or investment use."]};
+ let xbrl=null,xbrlError=null;try{xbrl=await k10XbrlMetrics(env,filing.cik,filing.accessionNumber,filing.reportDate);}catch(err){xbrlError=err.message||"SEC XBRL facts could not be retrieved.";}const modules=parsed.modules||[];for(const m of modules){if(xbrl&&m.id==="inventory_logistics")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Inventory turnover","Days inventory outstanding (DIO)","Days sales outstanding (DSO)","Days payable outstanding (DPO)","Cash conversion cycle"].includes(v.name))];if(xbrl&&m.id==="operational_performance")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Revenue","Cost of revenue","Operating income","Operating margin","Revenue growth","Working capital","Asset turnover"].includes(v.name))];}return {model:"@cf/zai-org/glm-4.7-flash",analysis_version:"k10-sec-alpha-2",analyzed_at:new Date().toISOString(),source:{type:"sec_filing",document_url:filing.documentUrl,filing_date:filing.filingDate,report_date:filing.reportDate,accession:filing.accessionNumber},evidence_passages_considered:passages,xbrl_metrics:xbrl,xbrl_error:xbrlError,modules,overall_summary:parsed.overall_summary||"",cross_module_observations:parsed.cross_module_observations||[],data_gaps:parsed.data_gaps||[],limitations:["Textual analysis is limited to extracted SEC filing disclosures and selected evidence passages.","Keyword-based passage retrieval can miss relevant evidence; no match does not prove a capability is absent.","AI interpretations require validation before academic or investment use."]};
 }
 
 
@@ -56,7 +123,7 @@ $("search").addEventListener("click",async()=>{const query=$("company").value.tr
 
 async function analyzeFiling(f){
  $("analysis").classList.remove("hidden");$("analysisMeta").textContent="Retrieving SEC filing and analyzing all six modules…";$("analysisOutput").textContent="Analysis in progress.";
- try{const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cik:f.cik,accessionNumber:f.accessionNumber})});const data=await response.json();if(!response.ok)throw new Error(data.detail||"Analysis failed");$("analysisMeta").textContent=data.model+" · "+data.evidence_passages_considered+" evidence passages · "+data.analysis_version;$("analysisOutput").textContent=JSON.stringify(data,null,2);$("analysis").scrollIntoView({behavior:"smooth"});}
+ try{const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cik:f.cik,accessionNumber:f.accessionNumber,ticker:f.ticker,company:f.company})});const data=await response.json();if(!response.ok)throw new Error(data.detail||"Analysis failed");$("analysisMeta").textContent=data.model+" · "+data.evidence_passages_considered+" evidence passages · "+data.analysis_version;$("analysisOutput").textContent=JSON.stringify(data,null,2);$("analysis").scrollIntoView({behavior:"smooth"});}
  catch(e){$("analysisMeta").textContent="Analysis unavailable";$("analysisOutput").textContent=e.message;}
 }
 $("closeAnalysis").addEventListener("click",()=>$("analysis").classList.add("hidden"));
