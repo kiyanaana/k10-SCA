@@ -58,13 +58,19 @@ function authorized(request, env) {
 async function secFetch(url, env) {
   const contact = env.SEC_USER_AGENT;
   if (!contact) throw new Error("SEC_USER_AGENT is not configured. Add a User-Agent containing your name and contact email in Worker settings.");
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": contact,
-      "Accept": "application/json, text/html, */*"
-    },
-    redirect: "follow"
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: {
+        "User-Agent": contact,
+        "Accept": "application/json, text/html, */*"
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(12000)
+    });
+  } catch (err) {
+    throw new Error("SEC request timed out or failed after 12 seconds: " + url + " (" + (err?.name || "network error") + ")");
+  }
   if (!response.ok) throw new Error("SEC returned HTTP " + response.status + " for " + url);
   return response;
 }
@@ -113,11 +119,18 @@ async function allCompanyFilings(cik, env) {
   const submissions = await response.json();
   const recentRecords = filingRecords(submissions);
   const shardFiles = (submissions?.filings?.files || []).filter((shard) => shard.name && shard.name.toLowerCase().endsWith(".json"));
-  const shardResults = await Promise.all(shardFiles.map(async (shard) => {
+  // A slow or unavailable history shard must not leave the dashboard spinning forever.
+  const shardResults = await Promise.allSettled(shardFiles.map(async (shard) => {
     const historyResponse = await secFetch(`${SEC_DATA}/submissions/${shard.name}`, env);
-    return filingRecords(await historyResponse.json());
+    return { name: shard.name, records: filingRecords(await historyResponse.json()) };
   }));
-  const historicalRecords = shardResults.flat();
+  const historicalRecords = [];
+  const historyErrors = [];
+  for (let i = 0; i < shardResults.length; i++) {
+    const result = shardResults[i];
+    if (result.status === "fulfilled") historicalRecords.push(...result.value.records);
+    else historyErrors.push({ file: shardFiles[i].name, error: result.reason?.message || "Historical file request failed" });
+  }
   const unique = new Map();
   for (const row of [...recentRecords, ...historicalRecords]) {
     if (row.accessionNumber && (String(row.form).trim().toUpperCase() === "10-K" || String(row.form).trim().toUpperCase() === "10-K/A")) {
@@ -125,7 +138,7 @@ async function allCompanyFilings(cik, env) {
     }
   }
   const filings = [...unique.values()].sort((a, b) => (b.filingDate || "").localeCompare(a.filingDate || ""));
-  return { filings, diagnostics: { recent10K: recentRecords.length, historical10K: historicalRecords.length, historyFiles: shardFiles.length, years: [...new Set(filings.map((row) => (row.reportDate || row.filingDate || "").slice(0, 4)).filter(Boolean))].sort() } };
+  return { filings, diagnostics: { recent10K: recentRecords.filter((r) => /^10-K/.test(String(r.form))).length, historical10K: historicalRecords.length, historyFiles: shardFiles.length, historyErrors, years: [...new Set(filings.map((row) => (row.reportDate || row.filingDate || "").slice(0, 4)).filter(Boolean))].sort() } };
 }
 
 async function findFiling(cik, accession, env) {
