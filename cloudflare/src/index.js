@@ -124,9 +124,20 @@ async function k10Analyze(env,filing,text,requested){
  output_schema:{filing:{company:"string|null",ticker:"string|null",filing_year:"number|null"},modules:[{id:"module id",name:"module name",evidence_status:"disclosed|partial|not_found",interpretation:"string",findings:[{topic:"string",statement:"string",evidence:"exact quote or null",passage_number:"number or null",evidence_type:"explicit_disclosure|cautious_inference",confidence:"0-1 or null"}],metrics:[{name:"string",value:"number or null",unit:"string",formula:"string",data_availability:"available|partial|unavailable"}],limitations:["string"]}],overall_summary:"string",cross_module_observations:["string"],data_gaps:["string"]},
  excerpts:evidence.map(m=>({module:m.name,passages:m.passages.map((p,i)=>({passage_number:i+1,text:p}))}))
  };
- const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:system},{role:"user",content:JSON.stringify(input)}],max_tokens:4500,temperature:0.1,response_format:{type:"json_object"}});
- const content=result&&result.response?result.response:(result&&result.choices&&result.choices[0]&&result.choices[0].message?result.choices[0].message.content:(result&&result.output_text));
- const parsed=k10ParseJson(content);
+ const userPrompt=JSON.stringify(input);
+ const readContent=result=>result&&result.response?result.response:(result&&result.choices&&result.choices[0]&&result.choices[0].message?result.choices[0].message.content:(result&&result.output_text));
+ let result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:system+" Output compact, syntactically valid JSON only. Escape all quotation marks and control characters inside strings. Do not use markdown fences or add commentary."},{role:"user",content:userPrompt}],max_tokens:6500,temperature:0.05,response_format:{type:"json_object"}});
+ let content=readContent(result),parsed;
+ try{parsed=k10ParseJson(content);}catch(firstError){
+  result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
+   {role:"system",content:"You are a JSON-only SEC research analyst. Return one valid compact JSON object matching the requested schema. No markdown, no commentary, no trailing commas. Keep each interpretation and finding concise. Never invent evidence."},
+   {role:"user",content:userPrompt}
+  ],max_tokens:6500,temperature:0,response_format:{type:"json_object"}});
+  content=readContent(result);
+  try{parsed=k10ParseJson(content);}catch(secondError){
+   throw Object.assign(new Error("The AI model returned invalid JSON twice. First parse error: "+firstError.message+". Retry parse error: "+secondError.message),{status:502});
+  }
+ }
  let xbrl=null,xbrlError=null;try{xbrl=await k10XbrlMetrics(env,filing);}catch(err){xbrlError=err.message||"SEC XBRL facts could not be retrieved.";}const modules=parsed.modules||[];for(const m of modules){if(xbrl&&m.id==="inventory_logistics")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Inventory turnover","Days inventory outstanding (DIO)","Days sales outstanding (DSO)","Days payable outstanding (DPO)","Cash conversion cycle"].includes(v.name))];if(xbrl&&m.id==="operational_performance")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Revenue","Cost of revenue","Operating income","Operating margin","Revenue growth","Working capital","Asset turnover"].includes(v.name))];}return {model:"@cf/zai-org/glm-4.7-flash",analysis_version:"k10-sec-alpha-2",analyzed_at:new Date().toISOString(),source:{type:"sec_filing",document_url:filing.documentUrl,filing_date:filing.filingDate,report_date:filing.reportDate,accession:filing.accessionNumber},evidence_passages_considered:passages,xbrl_metrics:xbrl,xbrl_error:xbrlError,modules,overall_summary:parsed.overall_summary||"",cross_module_observations:parsed.cross_module_observations||[],data_gaps:parsed.data_gaps||[],limitations:["Textual analysis is limited to extracted SEC filing disclosures and selected evidence passages.","Keyword-based passage retrieval can miss relevant evidence; no match does not prove a capability is absent.","AI interpretations require validation before academic or investment use."]};
 }
 
