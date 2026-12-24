@@ -6,7 +6,9 @@ from typing import Any
 
 import requests
 from bs4 import BeautifulSoup
-from fastapi import FastAPI, HTTPException, Query\nfrom fastapi.responses import FileResponse\nfrom pathlib import Path
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
 
 SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "K10CloudResearch/0.1 contact admin@example.com")
@@ -116,7 +118,13 @@ def all_company_filings(cik: str) -> list[dict[str, Any]]:
     return sorted(unique.values(), key=lambda r: r.get("filingDate") or "", reverse=True)
 
 
-@app.get("/")\ndef root():\n    dashboard = Path(__file__).parent / "static" / "index.html"\n    return FileResponse(dashboard)\n\n\n@app.get("/health")
+@app.get("/")
+def root():
+    dashboard = Path(__file__).parent / "static" / "index.html"
+    return FileResponse(dashboard)
+
+
+@app.get("/health")
 def health():
     return {"status": "ok"}
 
