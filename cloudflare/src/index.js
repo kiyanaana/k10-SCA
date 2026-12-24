@@ -94,7 +94,9 @@ async function resolveCompany(query, env) {
 }
 
 function filingRecords(submissions) {
-  const recent = submissions?.filings?.recent || {};
+  // The main SEC submissions response nests filing arrays under filings.recent.
+  // Historical shard files expose those same parallel arrays at the top level.
+  const recent = submissions?.filings?.recent || submissions?.recent || submissions || {};
   const fields = ["form", "filingDate", "reportDate", "accessionNumber", "primaryDocument"];
   const count = (recent.form || []).length;
   const records = [];
