@@ -136,18 +136,29 @@ async function k10Analyze(env,filing,text,requested){
   }
  };
  // Run the six small domain-specific prompts concurrently instead of one large response.
- const moduleResults=await Promise.allSettled(evidence.map(analyzeOne));
+ // Limit concurrent Workers AI calls to reduce burst throttling and connection failures.
+ const moduleResults=new Array(evidence.length);
+ let nextModule=0;
+ const worker=async()=>{
+  while(true){
+   const index=nextModule++;
+   if(index>=evidence.length)return;
+   try{moduleResults[index]={status:"fulfilled",value:await analyzeOne(evidence[index])};}
+   catch(reason){moduleResults[index]={status:"rejected",reason};}
+  }
+ };
+ await Promise.all(Array.from({length:Math.min(2,evidence.length)},()=>worker()));
  const modules=moduleResults.map((result,index)=>{
   if(result.status==="fulfilled")return result.value;
   const mod=ANALYSIS_MODULES.find(m=>m.id===evidence[index].id);
-  return {id:mod.id,name:mod.name,evidence_status:"not_found",interpretation:"This module could not be completed because the AI analysis request failed.",findings:[],metrics:[],limitations:[result.reason?.message||"AI analysis request failed."]};
+  return {id:mod.id,name:mod.name,evidence_status:"analysis_failed",interpretation:"This module could not be completed because the AI analysis request failed. This is an analysis-service failure, not evidence that the filing lacks disclosure.",findings:[],metrics:[],limitations:[result.reason?.message||"AI analysis request failed."]};
  });
  let xbrl=null,xbrlError=null;
  try{xbrl=await k10XbrlMetrics(env,filing);}catch(err){xbrlError=err.message||"SEC XBRL facts could not be retrieved.";}
  for(const m of modules){if(xbrl&&m.id==="inventory_logistics")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Inventory turnover","Days inventory outstanding (DIO)","Days sales outstanding (DSO)","Days payable outstanding (DPO)","Cash conversion cycle"].includes(v.name))];if(xbrl&&m.id==="operational_performance")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Revenue","Cost of revenue","Operating income","Operating margin","Revenue growth","Working capital","Asset turnover"].includes(v.name))];}
- const successful=modules.filter(m=>!m.limitations?.some(x=>String(x).includes("AI analysis request failed")));
+ const successful=modules.filter(m=>m.evidence_status!=="analysis_failed");
  const summary=successful.length===modules.length?"The filing was reviewed across "+modules.length+" supply-chain and operations domains. Interpretations are limited to the selected SEC disclosure excerpts and available XBRL metrics.":successful.length+" of "+modules.length+" analysis modules completed; failed modules are identified individually.";
- return {model:"@cf/zai-org/glm-4.7-flash",analysis_version:"k10-sec-alpha-3",analyzed_at:new Date().toISOString(),source:{type:"sec_filing",document_url:filing.documentUrl,filing_date:filing.filingDate,report_date:filing.reportDate,accession:filing.accessionNumber},evidence_passages_considered:passages,xbrl_metrics:xbrl,xbrl_error:xbrlError,modules,overall_summary:summary,cross_module_observations:[],data_gaps:modules.filter(m=>m.evidence_status==="not_found").map(m=>m.name+": no usable evidence was identified or the module request failed."),limitations:["Textual analysis is limited to extracted SEC filing disclosures and selected evidence passages.","Keyword-based passage retrieval can miss relevant evidence; no match does not prove a capability is absent.","AI interpretations require validation before academic or investment use."]};
+ return {model:"@cf/zai-org/glm-4.7-flash",analysis_version:"k10-sec-alpha-3",analyzed_at:new Date().toISOString(),source:{type:"sec_filing",document_url:filing.documentUrl,filing_date:filing.filingDate,report_date:filing.reportDate,accession:filing.accessionNumber},evidence_passages_considered:passages,xbrl_metrics:xbrl,xbrl_error:xbrlError,modules,overall_summary:summary,cross_module_observations:[],data_gaps:modules.filter(m=>m.evidence_status==="not_found").map(m=>m.name+": no usable evidence was identified."),limitations:["Textual analysis is limited to extracted SEC filing disclosures and selected evidence passages.","Keyword-based passage retrieval can miss relevant evidence; no match does not prove a capability is absent.","AI interpretations require validation before academic or investment use."]};
 }
 
 const DASHBOARD_HTML = String.raw`<!doctype html>
