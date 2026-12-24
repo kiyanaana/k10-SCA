@@ -121,8 +121,62 @@ const DASHBOARD_HTML = String.raw`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>K10 Supply Chain & Operations Intelligence</title>
 <style>
 :root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#20242b;background:#f5f6f8}*{box-sizing:border-box}body{margin:0}header{padding:28px max(5vw,24px);background:#111827;color:white}header small{letter-spacing:.16em;color:#9ca3af}h1{font-size:clamp(28px,4vw,42px);font-weight:600;margin:10px 0}main{max-width:1100px;margin:32px auto;padding:0 22px}.panel{background:white;border:1px solid #e5e7eb;border-radius:16px;padding:22px;margin-bottom:18px}label{display:block;font-size:13px;color:#6b7280;margin:0 0 7px}input,button{font:inherit;border-radius:9px;padding:12px;border:1px solid #d1d5db}input{width:100%;background:#fff}button{background:#111827;color:white;border:0;cursor:pointer}button:disabled{opacity:.5}.controls{display:grid;grid-template-columns:2fr 1fr auto;gap:12px;align-items:end}.muted{color:#6b7280;font-size:13px}.filing{padding:16px 0;border-top:1px solid #eee;display:flex;justify-content:space-between;gap:18px;align-items:center}.filing strong{display:block;margin-bottom:5px}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions a{color:#2563eb;font-size:13px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto;background:#f8fafc;padding:16px;border-radius:10px;font-size:12px}.report{display:grid;gap:14px}.module-card{border:1px solid #e5e7eb;border-radius:12px;padding:16px;background:#fff}.module-card h3{margin:0 0 8px;font-size:17px}.module-card p{line-height:1.55}.module-card blockquote{margin:8px 0;padding:10px 12px;border-left:3px solid #93a4b8;background:#f8fafc;font-size:13px;white-space:pre-wrap}.module-card ul{padding-left:20px}.module-card li{margin:7px 0}.metric{display:grid;grid-template-columns:1.2fr 1fr 2fr;gap:8px;padding:8px 0;border-top:1px solid #edf0f3;font-size:12px}.metric strong{font-size:13px}.year-filter{margin:14px 0 18px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:10px;background:#fafbfc}.year-filter summary{cursor:pointer;font-weight:600;font-size:14px}.year-options{display:flex;flex-wrap:wrap;gap:8px 18px;padding-top:12px}.year-options label{display:flex;align-items:center;gap:6px;margin:0;color:#374151;font-size:13px}.year-options input{width:auto;margin:0}.status-pill{display:inline-block;padding:3px 8px;border-radius:999px;background:#eef2f7;color:#334155;font-size:11px;margin-bottom:8px}.report h3{margin:8px 0}.report .muted{line-height:1.5}#status{margin-top:12px}.hidden{display:none}@media(max-width:650px){.controls{grid-template-columns:1fr}.filing{display:block}.actions{margin-top:12px}}
+/* K10 interface refresh */
+:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f3f5f9;font-synthesis:none;text-rendering:optimizeLegibility}
+body{background:#f3f5f9;color:#172033}
+header{padding:42px max(5vw,24px) 46px;background:linear-gradient(120deg,#101a2d 0%,#172b4d 62%,#1d4268 100%);color:#fff;border-bottom:1px solid rgba(255,255,255,.08)}
+header small{display:inline-flex;align-items:center;gap:8px;letter-spacing:.13em;font-size:11px;font-weight:700;color:#b9c9df}
+header h1{max-width:820px;font-size:clamp(30px,4.2vw,44px);line-height:1.12;letter-spacing:-.035em;font-weight:650;margin:15px 0 12px}
+header .muted{color:#c3d0e1;font-size:15px;max-width:650px;line-height:1.6}
+main{max-width:1120px;margin:34px auto 70px;padding:0 24px}
+.panel{background:#fff;border:1px solid #e4e9f1;border-radius:16px;padding:26px;margin-bottom:20px;box-shadow:0 5px 20px rgba(19,35,59,.045)}
+.panel h2{font-size:19px;letter-spacing:-.02em;color:#18263d;margin:0 0 20px;font-weight:650}
+.controls{display:grid;grid-template-columns:minmax(240px,1.55fr) minmax(230px,1fr) auto;gap:14px;align-items:end}
+label{display:block;font-size:12px;font-weight:650;letter-spacing:.015em;color:#536178;margin:0 0 8px}
+input,button{font:inherit;border-radius:10px;padding:12px 14px;border:1px solid #d8e0eb;min-height:44px}
+input{width:100%;background:#fbfcfe;color:#18263d;transition:border-color .15s,box-shadow .15s}
+input:focus{outline:none;border-color:#4776b9;box-shadow:0 0 0 3px rgba(71,118,185,.13)}
+button{background:#245a9b;color:#fff;border:1px solid #245a9b;font-size:13px;font-weight:650;padding:12px 18px;transition:background .15s,transform .15s}
+button:hover{background:#1b477d}button:active{transform:translateY(1px)}button:disabled{opacity:.55;cursor:wait}
+#search{min-width:132px}
+#status{margin-top:16px;padding-top:13px;border-top:1px solid #edf0f5;font-size:13px;color:#66758b;line-height:1.5}
+.year-filter{margin:0;padding:0;border:0;border-radius:0;background:transparent;min-width:0}
+.year-filter>label{margin-bottom:8px}
+.year-filter details{position:relative}
+.year-filter summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:11px 38px 11px 13px;border:1px solid #d8e0eb;border-radius:10px;background:#fbfcfe;color:#25344c;font-size:13px;font-weight:550;position:relative}
+.year-filter summary::-webkit-details-marker{display:none}
+.year-filter summary:after{content:"⌄";position:absolute;right:14px;top:8px;font-size:18px;color:#65758c}
+.year-filter details[open] summary{border-color:#4776b9;box-shadow:0 0 0 3px rgba(71,118,185,.1)}
+.year-options{position:absolute;z-index:10;top:calc(100% + 7px);left:0;right:0;max-height:300px;overflow:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;padding:12px;background:#fff;border:1px solid #dfe5ee;border-radius:12px;box-shadow:0 12px 30px rgba(19,35,59,.14)}
+.year-options label{display:flex;align-items:center;gap:7px;padding:7px 5px;margin:0;border-radius:6px;color:#40516a;font-size:12px;font-weight:500;cursor:pointer}
+.year-options label:hover{background:#f2f6fb}
+.year-options input{width:15px;min-height:15px;height:15px;padding:0;margin:0;accent-color:#245a9b}
+#results{padding-top:25px}
+#companyTitle{margin-bottom:10px}
+#filings h3{font-size:13px;color:#60718a;letter-spacing:.08em;text-transform:uppercase;margin:26px 0 8px!important;padding-bottom:8px;border-bottom:1px solid #e9edf3}
+.filing{padding:16px 2px;border-top:0;border-bottom:1px solid #edf0f5;display:flex;justify-content:space-between;gap:18px;align-items:center}
+.filing strong{font-size:14px;color:#1c2b42;font-weight:650;margin-bottom:5px}
+.filing .muted{font-size:12px;color:#8591a3}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.actions button{min-height:36px;padding:8px 12px;font-size:12px}
+.actions a{color:#245a9b;font-size:12px;text-decoration:none;padding:8px 4px}
+.actions a:hover{text-decoration:underline}
+#analysis,#reader{scroll-margin-top:20px}
+#analysisMeta{font-size:12px;margin:-8px 0 18px}
+.report{gap:16px}
+.report>h3{font-size:15px;color:#263953;margin:12px 0 0}
+.module-card{border:1px solid #e3e9f1;border-radius:13px;padding:20px;background:#fff;box-shadow:0 3px 12px rgba(19,35,59,.025)}
+.module-card h3{font-size:16px;color:#1c2b42;letter-spacing:-.015em}
+.module-card p{font-size:13px;color:#526178;line-height:1.7}
+.module-card blockquote{border-left:3px solid #80a5d3;background:#f5f8fc;border-radius:0 7px 7px 0;color:#465873;line-height:1.6}
+.status-pill{background:#edf3fa;color:#315b8b;font-weight:650;letter-spacing:.01em}
+.metric{grid-template-columns:minmax(150px,1fr) minmax(100px,.7fr) minmax(180px,1.5fr);gap:12px;padding:10px 0;color:#64738a}
+.metric strong{color:#263953}
+pre{border:1px solid #e6ebf2;background:#f7f9fc;color:#34445c;line-height:1.6}
+.hidden{display:none}
+@media(max-width:760px){header{padding:32px 22px}main{margin:22px auto 50px;padding:0 14px}.panel{padding:19px;border-radius:13px}.controls{grid-template-columns:1fr;gap:12px}#search{width:100%}.year-options{grid-template-columns:repeat(2,minmax(0,1fr));max-height:260px}.filing{display:block;padding:15px 0}.actions{margin-top:12px}.metric{grid-template-columns:1fr 1fr}.metric span:last-child{grid-column:1/-1}}
 </style></head><body><header><small>SEC EDGAR · RESEARCH WORKSPACE</small><h1>K10 Supply Chain &amp; Operations Intelligence</h1><div class="muted">Analyze SEC disclosures across six supply chain and operations domains.</div></header>
-<main><section class="panel"><h2>Find a company</h2><div class="controls"><div><label for="company">Ticker or company</label><input id="company" value="WMT" placeholder="e.g. WMT"></div><div><button id="search">Search all years</button></div></div><div id="yearFilter" class="year-filter"></div><div id="status" class="muted">Choose a year or leave All years selected, then search SEC filings.</div></section>
+<main><section class="panel"><h2>Find a company</h2><div class="controls"><div><label for="company">Ticker or company</label><input id="company" value="WMT" placeholder="e.g. WMT"></div><div><button id="search">Search filings</button></div></div><div id="yearFilter" class="year-filter"></div><div id="status" class="muted">Choose a year or leave All years selected, then search SEC filings.</div></section>
 <section id="results" class="panel hidden"><h2 id="companyTitle">Filings</h2><div id="filings"></div></section><section id="analysis" class="panel hidden"><div class="actions" style="justify-content:space-between"><h2>K10 analytical report</h2><button id="closeAnalysis">Close</button></div><div id="analysisMeta" class="muted"></div><div id="analysisOutput" class="report"></div></section><section id="reader" class="panel hidden"><div class="actions" style="justify-content:space-between"><h2 id="readerTitle">Filing text</h2><button id="closeReader">Close</button></div><pre id="text"></pre></section><p class="muted">Filing text is retrieved from SEC EDGAR only when you open a filing. Report documents are not saved by this application.</p></main>
 <script>
 const $=id=>document.getElementById(id);function status(message){$("status").textContent=message}
