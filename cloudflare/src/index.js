@@ -26,10 +26,10 @@ function k10Evidence(text,moduleIds){
   }
   if(group.length>=70)paragraphs.push(group);
  }
- const seen=new Set();
  return ANALYSIS_MODULES.filter(m=>moduleIds.includes(m.id)).map(m=>{
+  const seen=new Set();
   const ranked=paragraphs.map((p,i)=>({p,i,h:m.terms.filter(t=>p.toLowerCase().includes(t)).length})).filter(x=>x.h>0).sort((a,b)=>b.h-a.h||a.i-b.i),passages=[];
-  for(const x of ranked){const k=x.p.slice(0,200).toLowerCase();if(seen.has(k))continue;seen.add(k);passages.push(x.p.slice(0,1600));if(passages.length===8)break;}
+  for(const x of ranked){const k=x.p.slice(0,200).toLowerCase();if(seen.has(k))continue;seen.add(k);passages.push(x.p.slice(0,1300));if(passages.length===5)break;}
   return {id:m.id,name:m.name,passages};
  });
 }
@@ -72,7 +72,7 @@ function xbrlAnnualValue(companyFacts,tags,targetEnd,kind,previous,accession,fil
 async function k10XbrlMetrics(env,filing){
  const cik=filing.cik,accession=filing.accessionNumber,reportDate=filing.reportDate;
  const factsUrl=SEC_DATA+"/api/xbrl/companyfacts/CIK"+cik+".json";
- const response=await secFetch(factsUrl,env),facts=await response.json();
+ const facts=await cachedSecJson(factsUrl,env,3600);
  const get=(tags,kind,previous)=>xbrlAnnualValue(facts,tags,reportDate,kind,previous,accession,filing.filingDate);
  const revenueTags=["RevenueFromContractWithCustomerExcludingAssessedTax","Revenues","SalesRevenueNet","SalesRevenueGoodsNet"];
  const cogsTags=["CostOfRevenue","CostOfGoodsAndServicesSold","CostOfGoodsSold"];
@@ -121,9 +121,9 @@ async function k10Analyze(env,filing,text,requested){
  const readContent=result=>result&&result.response?result.response:(result&&result.choices&&result.choices[0]&&result.choices[0].message?result.choices[0].message.content:(result&&result.output_text));
  const analyzeOne=async moduleEvidence=>{
   const mod=ANALYSIS_MODULES.find(m=>m.id===moduleEvidence.id);
-  const input={task:"Analyze this one SEC disclosure domain only. Return one JSON object with id, name, evidence_status (disclosed, partial, not_found), interpretation (max 70 words), findings (max 3; each has topic, statement, exact short quote from excerpt or null, passage_number or null, evidence_type explicit_disclosure or cautious_inference, confidence 0-1 or null), metrics (empty unless a value and inputs are explicitly disclosed; each has name,value,unit,formula,data_availability), limitations (max 3). For supply_chain_agility, assess Alertness, Accessibility, Decisiveness, Swiftness and Flexibility separately. Do not treat lack of a keyword as proof of absence.",filing, module:{id:mod.id,name:mod.name,focus:mod.focus},excerpts:moduleEvidence.passages.slice(0,5).map((p,i)=>({passage_number:i+1,text:p.slice(0,1200)}))};
+  const input={task:"Analyze this SEC disclosure domain only. Return compact JSON with id, name, evidence_status (disclosed, partial, not_found), interpretation (max 55 words), findings (max 2; each: topic, statement, quote (exact short excerpt or null), passage_number, evidence_type, confidence), metrics:[], limitations (max 2). For supply_chain_agility assess Alertness, Accessibility, Decisiveness, Swiftness and Flexibility separately. No keyword match is not proof of absence.",filing, module:{id:mod.id,name:mod.name,focus:mod.focus},excerpts:moduleEvidence.passages.slice(0,4).map((p,i)=>({passage_number:i+1,text:p.slice(0,950)}))};
   const messages=[{role:"system",content:system+" Output exactly one compact JSON object. No markdown or commentary."},{role:"user",content:JSON.stringify(input)}];
-  let result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages,max_tokens:1050,temperature:0,response_format:{type:"json_object"}});
+  let result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages,max_tokens:700,temperature:0,response_format:{type:"json_object"}});
   try{
    const parsed=k10ParseJson(readContent(result));
    if(!parsed||parsed.id!==mod.id)throw new Error("AI response did not match requested module.");
@@ -136,25 +136,14 @@ async function k10Analyze(env,filing,text,requested){
   }
  };
  // Run the six small domain-specific prompts concurrently instead of one large response.
- // Limit concurrent Workers AI calls to reduce burst throttling and connection failures.
+ // Three concurrent short calls reduce end-to-end latency without a six-request burst.
  const moduleResults=new Array(evidence.length);
  let nextModule=0;
- const worker=async()=>{
-  while(true){
-   const index=nextModule++;
-   if(index>=evidence.length)return;
-   try{moduleResults[index]={status:"fulfilled",value:await analyzeOne(evidence[index])};}
-   catch(reason){moduleResults[index]={status:"rejected",reason};}
-  }
- };
- await Promise.all(Array.from({length:Math.min(2,evidence.length)},()=>worker()));
- const modules=moduleResults.map((result,index)=>{
-  if(result.status==="fulfilled")return result.value;
-  const mod=ANALYSIS_MODULES.find(m=>m.id===evidence[index].id);
-  return {id:mod.id,name:mod.name,evidence_status:"analysis_failed",interpretation:"This module could not be completed because the AI analysis request failed. This is an analysis-service failure, not evidence that the filing lacks disclosure.",findings:[],metrics:[],limitations:[result.reason?.message||"AI analysis request failed."]};
- });
- let xbrl=null,xbrlError=null;
- try{xbrl=await k10XbrlMetrics(env,filing);}catch(err){xbrlError=err.message||"SEC XBRL facts could not be retrieved.";}
+ const worker=async()=>{while(true){const index=nextModule++;if(index>=evidence.length)return;try{moduleResults[index]={status:"fulfilled",value:await analyzeOne(evidence[index])};}catch(reason){moduleResults[index]={status:"rejected",reason};}}};
+ const xbrlPromise=k10XbrlMetrics(env,filing).then(value=>({value}),error=>({error}));
+ await Promise.all(Array.from({length:Math.min(3,evidence.length)},()=>worker()));
+ const modules=moduleResults.map((result,index)=>{if(result.status==="fulfilled")return result.value;const mod=ANALYSIS_MODULES.find(m=>m.id===evidence[index].id);return {id:mod.id,name:mod.name,evidence_status:"analysis_failed",interpretation:"The analysis service could not complete this module. This is not evidence that the filing lacks disclosure.",findings:[],metrics:[],limitations:[result.reason?.message||"AI analysis request failed."]};});
+ const xbrlResult=await xbrlPromise;let xbrl=xbrlResult.value||null,xbrlError=xbrlResult.error?.message||null;
  for(const m of modules){if(xbrl&&m.id==="inventory_logistics")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Inventory turnover","Days inventory outstanding (DIO)","Days sales outstanding (DSO)","Days payable outstanding (DPO)","Cash conversion cycle"].includes(v.name))];if(xbrl&&m.id==="operational_performance")m.metrics=[...(m.metrics||[]),...xbrl.metrics.filter(v=>["Revenue","Cost of revenue","Operating income","Operating margin","Revenue growth","Working capital","Asset turnover"].includes(v.name))];}
  const successful=modules.filter(m=>m.evidence_status!=="analysis_failed");
  const summary=successful.length===modules.length?"The filing was reviewed across "+modules.length+" supply-chain and operations domains. Interpretations are limited to the selected SEC disclosure excerpts and available XBRL metrics.":successful.length+" of "+modules.length+" analysis modules completed; failed modules are identified individually.";
@@ -259,7 +248,7 @@ function renderAnalysis(data){
   addText("span","Evidence status: "+(m.evidence_status||"not specified"),card,"status-pill");
   addText("p",m.interpretation||"No interpretation returned.",card);
   const findings=Array.isArray(m.findings)?m.findings:[];
-  if(findings.length){addText("strong","Findings",card);const list=document.createElement("ul");card.append(list);for(const f of findings){const li=document.createElement("li");list.append(li);addText("strong",f.topic||"Finding",li);addText("span"," — "+(f.statement||""),li);if(f.evidence)addText("blockquote","Evidence: "+f.evidence+" · Passage "+(f.passage_number||"not specified"),li);}}
+  if(findings.length){addText("strong","Findings",card);const list=document.createElement("ul");card.append(list);for(const f of findings){const li=document.createElement("li");list.append(li);addText("strong",f.topic||"Finding",li);addText("span"," — "+(f.statement||""),li);const quote=f.quote||f.evidence;if(quote)addText("blockquote","Evidence: "+quote+" · Passage "+(f.passage_number||"not specified")+" · "+(f.evidence_type||"evidence"),li);}}
   const metrics=Array.isArray(m.metrics)?m.metrics:[];
   if(metrics.length){addText("strong","Metrics",card);for(const metric of metrics){const line=document.createElement("div");line.className="metric";card.append(line);addText("strong",metric.name,line);addText("span",metric.value===null||metric.value===undefined?"Unavailable":metric.value+" "+(metric.unit||""),line);addText("span",(metric.formula||"")+" · "+(metric.data_availability||"availability unknown"),line);}}
   const limits=Array.isArray(m.limitations)?m.limitations:[];
@@ -271,8 +260,15 @@ function renderAnalysis(data){
 
 async function analyzeFiling(f){
  $("analysis").classList.remove("hidden");$("analysisMeta").textContent="Retrieving SEC filing and analyzing all six modules…";$("analysisOutput").textContent="Analysis in progress.";
- try{const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cik:f.cik,accessionNumber:f.accessionNumber,ticker:f.ticker,company:f.company})});const data=await response.json();if(!response.ok)throw new Error(data.detail||"Analysis failed");$("analysisMeta").textContent=data.model+" · "+data.evidence_passages_considered+" evidence passages · "+data.analysis_version;renderAnalysis(data);$("analysis").scrollIntoView({behavior:"smooth"});}
- catch(e){$("analysisMeta").textContent="Analysis unavailable";$("analysisOutput").textContent=e.message;}
+ const started=Date.now();
+ try{
+  const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cik:f.cik,accessionNumber:f.accessionNumber,ticker:f.ticker,company:f.company}),signal:AbortSignal.timeout(180000)});
+  const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw new Error("Server returned a non-JSON response (HTTP "+response.status+"). "+raw.slice(0,220));}
+  if(!response.ok)throw new Error(data.detail||"Analysis failed (HTTP "+response.status+").");
+  const failed=(data.modules||[]).filter(m=>m.evidence_status==="analysis_failed").length;
+  $("analysisMeta").textContent=data.model+" · "+data.evidence_passages_considered+" evidence passages · "+Math.round((Date.now()-started)/1000)+"s · "+(failed?failed+" module(s) failed":"all modules returned")+" · "+data.analysis_version;
+  renderAnalysis(data);$("analysis").scrollIntoView({behavior:"smooth"});
+ }catch(e){$("analysisMeta").textContent="Analysis unavailable";$("analysisOutput").textContent=e.name==="TimeoutError"?"The analysis exceeded the 3-minute browser limit.":e.message==="Failed to fetch"?"The browser could not reach K10. The Worker may have terminated or be unavailable.":e.message;}
 }
 $("closeAnalysis").addEventListener("click",()=>$("analysis").classList.add("hidden"));
 
@@ -329,7 +325,7 @@ async function secFetch(url, env) {
         "Accept": "application/json, text/html, */*"
       },
       redirect: "follow",
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(25000)
     });
   } catch (err) {
     throw new Error("SEC request timed out or failed after 12 seconds: " + url + " (" + (err?.name || "network error") + ")");
@@ -431,20 +427,14 @@ async function allCompanyFilings(cik, env, requestedYears = []) {
 }
 
 async function findFiling(cik, accession, env) {
-  const response = await secFetch(`${SEC_DATA}/submissions/CIK${cik}.json`, env);
-  const submissions = await response.json();
-  let rows = filingRecords(submissions);
-  let row = rows.find((r) => r.accessionNumber === accession);
-  if (!row) {
-    for (const shard of submissions?.filings?.files || []) {
-      if (!shard.name || !shard.name.endsWith(".json")) continue;
-      const historyResponse = await secFetch(`${SEC_DATA}/submissions/${shard.name}`, env);
-      rows = filingRecords(await historyResponse.json());
-      row = rows.find((r) => r.accessionNumber === accession);
-      if (row) break;
-    }
-  }
-  return row || null;
+  const submissions=await cachedSecJson(`${SEC_DATA}/submissions/CIK${cik}.json`,env,3600);
+  let row=filingRecords(submissions).find(r=>r.accessionNumber===accession);
+  if(row)return row;
+  const filingYear=Number("20"+accession.slice(11,13));
+  const candidates=(submissions?.filings?.files||[]).filter(shard=>{const from=Number(String(shard.filingFrom||"").slice(0,4));const to=Number(String(shard.filingTo||"").slice(0,4));return shard.name&&shard.name.endsWith(".json")&&(!from||!to||(filingYear>=from&&filingYear<=to));});
+  const results=await Promise.allSettled(candidates.map(shard=>cachedSecJson(`${SEC_DATA}/submissions/${shard.name}`,env,86400)));
+  for(const result of results){if(result.status!=="fulfilled")continue;row=filingRecords(result.value).find(r=>r.accessionNumber===accession);if(row)return row;}
+  return null;
 }
 
 function extractItem(text, item) {
@@ -504,8 +494,7 @@ async function route(request, env) {
    const documentUrl=SEC_ARCHIVES+"/"+Number(cik)+"/"+accession.replace(/-/g,"")+"/"+row.primaryDocument;
    const response=await secFetch(documentUrl,env),text=await extractHtmlText(response);
    if(!text)return error("SEC filing text could not be extracted.",422);
-   const company=await resolveCompany(body.ticker||body.company||cik,env).catch(()=>null);
-   const filing={cik,accessionNumber:accession,form:row.form,filingDate:row.filingDate,reportDate:row.reportDate,documentUrl,company:company?company.name:null,ticker:company?company.ticker:null};
+   const filing={cik,accessionNumber:accession,form:row.form,filingDate:row.filingDate,reportDate:row.reportDate,documentUrl,company:String(body.company||""),ticker:String(body.ticker||"")};
    const analysis=await k10Analyze(env,filing,text,Array.isArray(body.modules)?body.modules:null);
    return json({...analysis,filing_text_length:text.length,filing_text_persisted:false});
   }
