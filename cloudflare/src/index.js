@@ -19,7 +19,25 @@ function error(message, status = 400) {
   return json({ detail: message }, status);
 }
 
-function authorized() {
+function authorized(request, env) {
+  const header = request.headers.get("Authorization") || "";
+  const match = header.match(/^Basic\\s+(.+)$/i);
+  if (!match || !env.DASHBOARD_USERNAME || !env.DASHBOARD_PASSWORD) {
+    return { ok: false, status: 401 };
+  }
+  let supplied;
+  try {
+    supplied = atob(match[1].trim());
+  } catch {
+    return { ok: false, status: 401 };
+  }
+  const separator = supplied.indexOf(":");
+  if (separator < 0) return { ok: false, status: 401 };
+  const username = supplied.slice(0, separator);
+  const password = supplied.slice(separator + 1);
+  if (username !== env.DASHBOARD_USERNAME || password !== env.DASHBOARD_PASSWORD) {
+    return { ok: false, status: 401 };
+  }
   return { ok: true };
 }
 
