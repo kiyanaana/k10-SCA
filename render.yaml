@@ -9,3 +9,5 @@ services:
     envVars:
       - key: SEC_USER_AGENT
         sync: false
+      - key: DASHBOARD_PASSWORD
+        sync: false
