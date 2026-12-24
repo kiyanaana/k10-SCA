@@ -16,7 +16,8 @@ A cloud-first SEC EDGAR filing browser. It does **not** bulk-download or persist
 4. Set **Build Command** to `pip install -r requirements.txt`.
 5. Set **Start Command** to `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
 6. Add environment variable `SEC_USER_AGENT` with a descriptive app name and a monitored contact email, e.g. `K10Research/0.1 contact your-email@example.com`.
-7. Deploy. The dashboard can be hosted separately as a static site, or served by the API in a later iteration.
+7. Add `DASHBOARD_PASSWORD` and set a strong password. The dashboard uses HTTP Basic authentication (username: `k10`).
+8. Deploy. Open the Render service URL; the dashboard is served by the same service and the browser will request your credentials.
 
 Free hosting can sleep, have usage limits, and change its terms. This is a prototype, not a guaranteed permanently available service.
 
