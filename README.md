@@ -1,45 +1,43 @@
-# Supply Chain Agility Index from 10-K filings
+# K10 EDGAR Cloud Starter
 
-Dictionary-based text-analysis model that scores how much a company's 10-K talks about the five dimensions of
-supply chain agility (Gligor, 2013): alertness, accessibility, decisiveness (cognitive), swiftness, flexibility
-(physical). Method adapted from Wu (2022). **Live dashboard:** `docs/index.html`.
+A cloud-first SEC EDGAR filing browser. It does **not** bulk-download or persist complete 10-K documents. It retrieves filing metadata from SEC submissions data and fetches an individual filing only when requested.
 
-## Run (macOS / Linux / Windows)
+## Current MVP
+- Search SEC registrants by ticker or company name.
+- List 10-K and 10-K/A filings by fiscal/report year.
+- Retrieve one filing's HTML on demand and convert it to text in memory.
+- A simple browser dashboard.
+- No local database, no filing archive, and no model yet.
+
+## Deploy for free (subject to provider limits)
+1. Push this repository/branch to GitHub.
+2. Create a free Web Service on Render from this repository.
+3. Set **Root Directory** to `backend`.
+4. Set **Build Command** to `pip install -r requirements.txt`.
+5. Set **Start Command** to `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
+6. Add environment variable `SEC_USER_AGENT` with a descriptive app name and a monitored contact email, e.g. `K10Research/0.1 contact your-email@example.com`.
+7. Deploy. The dashboard can be hosted separately as a static site, or served by the API in a later iteration.
+
+Free hosting can sleep, have usage limits, and change its terms. This is a prototype, not a guaranteed permanently available service.
+
+## Run locally (optional)
+Requires Python 3.11+:
 ```bash
-python3 -m venv venv && source venv/bin/activate      # Windows: venv\Scripts\activate
-python -m pip install -r requirements.txt
-# put your saved filings in filings/  (e.g. kroger-2024-k-10.mhtml, homedepot-2025-k-10.mhtml)
-python run_all.py            # --seeds full | --full  are optional
-open docs/index.html         # macOS (Linux: xdg-open)
+cd backend
+pip install -r requirements.txt
+export SEC_USER_AGENT="K10Research/0.1 contact your-email@example.com"
+uvicorn app.main:app --reload
 ```
-`run_all.py` converts filings -> runs the model -> writes `out/*.csv` -> rebuilds `docs/index.html`.
-Filing names must start with `<firm>-<year>` (e.g. `kroger-2024-...`).
+Open `http://127.0.0.1:8000`.
 
-## Put it online (GitHub Pages)
-1. Create a GitHub repo, then `git init && git add . && git commit -m "SCA model" && git remote add origin <url> && git push -u origin main`
-2. Repo -> Settings -> Pages -> Source: *Deploy from a branch* -> branch `main`, folder `/docs`.
-3. Your dashboard appears at `https://<user>.github.io/<repo>/`. (Netlify: drag the `docs` folder.)
-Re-run `python run_all.py` after changing data or seeds, commit `docs/` and `out/`, push.
+## API
+- `GET /api/search?query=WMT`
+- `GET /api/filings?query=WMT&year=2023`
+- `GET /api/filing/{cik}/{accession}?item=1A` (omit item for full text)
 
-## Test your own report in the browser
-Open `docs/index.html` and drop a 10-K (`.mhtml`, `.htm`, `.html` or `.txt`) on the "Test your own annual report" box. It is scored in your
-browser with the same rules as the Python model (checked: identical results on four filings) and compared with the filings in the dashboard.
-Nothing is uploaded, so it also works on GitHub Pages. PDFs are not supported.
+The SEC filing HTML is fetched only for the specific filing request. Text is processed in memory and returned to the caller; this app does not save it to disk or a database.
 
-## Files
-`sca/config.py` seeds, objects, filters, settings (edit seeds here) | `sca/` text, lexicon, score, semantic stage 2 |
-`run_pipeline.py` model only | `build_dashboard.py` + `dashboard_template.html` dashboard | `out/` results |
-`out/validation_sample_to_label.csv` 150 sentences to hand-label (precision/recall).
-Raw filings and converted text are git-ignored (large). SEC filings are public documents; check the repo
-license you choose before publishing excerpts.
-
-## Forecast (2027-2028)
-`forecast.py` fits a linear trend per firm and metric on filing year and extrapolates two years with 80%/95% prediction intervals
-(`out/forecast.csv`, dashed line + band on the dashboard). A hold-out backtest (fit on early years, predict the last two) is
-shown on the dashboard: on this data the trend forecast is about as accurate as simply repeating the last value, so treat it as an
-illustration of direction, not a prediction.
-
-## Caveats
-Seeds come from a literature review and are not validated. Decisiveness has too few matches for a dictionary method.
-Compare change within a firm over time rather than levels across firms. 48 filings cannot train word embeddings
-(Wu used ~75,000); candidates in `out/lexicon_candidates.csv` are for review only. Validate before publishing.
+## Important
+- Respect SEC fair-access rules. The backend uses a configurable User-Agent and a conservative request interval.
+- Do not expose credentials or secrets in GitHub.
+- The MVP currently has no persistent database or NLP model. Those are later additions, once the SEC retrieval path is validated.
