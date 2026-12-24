@@ -6,7 +6,7 @@ from typing import Any
 
 import requests
 from bs4 import BeautifulSoup
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query\nfrom fastapi.responses import FileResponse\nfrom pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
 
 SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "K10CloudResearch/0.1 contact admin@example.com")
