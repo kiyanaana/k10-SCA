@@ -15,7 +15,7 @@ function k10Evidence(text,moduleIds){
  const paragraphs=String(text||"").split(/\n{1,2}/).map(x=>x.trim()).filter(x=>x.length>=70),seen=new Set();
  return ANALYSIS_MODULES.filter(m=>moduleIds.includes(m.id)).map(m=>{
   const ranked=paragraphs.map((p,i)=>({p,i,h:m.terms.filter(t=>p.toLowerCase().includes(t)).length})).filter(x=>x.h>0).sort((a,b)=>b.h-a.h||a.i-b.i),passages=[];
-  for(const x of ranked){const k=x.p.slice(0,200).toLowerCase();if(seen.has(k))continue;seen.add(k);passages.push(x.p.slice(0,1600));if(passages.length===7)break;}
+  for(const x of ranked){const k=x.p.slice(0,200).toLowerCase();if(seen.has(k))continue;seen.add(k);passages.push(x.p.slice(0,1600));if(passages.length===5)break;}
   return {id:m.id,name:m.name,passages};
  });
 }
@@ -36,7 +36,7 @@ async function k10Analyze(env,filing,text,requested){
  output_schema:{filing:{company:"string|null",ticker:"string|null",filing_year:"number|null"},modules:[{id:"module id",name:"module name",evidence_status:"disclosed|partial|not_found",interpretation:"string",findings:[{topic:"string",statement:"string",evidence:"exact quote or null",passage_number:"number or null",evidence_type:"explicit_disclosure|cautious_inference",confidence:"0-1 or null"}],metrics:[{name:"string",value:"number or null",unit:"string",formula:"string",data_availability:"available|partial|unavailable"}],limitations:["string"]}],overall_summary:"string",cross_module_observations:["string"],data_gaps:["string"]},
  excerpts:evidence.map(m=>({module:m.name,passages:m.passages.map((p,i)=>({passage_number:i+1,text:p}))}))
  };
- const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:system},{role:"user",content:JSON.stringify(input)}],max_tokens:7000,temperature:0.1});
+ const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:system},{role:"user",content:JSON.stringify(input)}],max_tokens:4500,temperature:0.1,response_format:{type:"json_object"}});
  const content=result&&result.response?result.response:(result&&result.choices&&result.choices[0]&&result.choices[0].message?result.choices[0].message.content:(result&&result.output_text));
  const parsed=k10ParseJson(content);
  return {model:"@cf/zai-org/glm-4.7-flash",analysis_version:"k10-sec-alpha-1",analyzed_at:new Date().toISOString(),source:{type:"sec_filing",document_url:filing.documentUrl,filing_date:filing.filingDate,report_date:filing.reportDate,accession:filing.accessionNumber},evidence_passages_considered:passages,modules:parsed.modules||[],overall_summary:parsed.overall_summary||"",cross_module_observations:parsed.cross_module_observations||[],data_gaps:parsed.data_gaps||[],limitations:["This release analyzes SEC filing text and does not yet extract all XBRL facts or independently verify company statements.","Keyword-based passage retrieval can miss relevant evidence; no match does not prove a capability is absent.","AI interpretations require validation before academic or investment use."]};
