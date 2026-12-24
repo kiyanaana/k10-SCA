@@ -41,7 +41,7 @@
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const api=()=> $('api').value.trim().replace(/\/$/,'');
+const api=()=> $('api').value.trim().replace(/\/$/,'') || window.location.origin;
 function status(message){$('status').textContent=message}
 $('search').addEventListener('click',async()=>{
   if(!api()){status('Enter the deployed API URL first.');return}
