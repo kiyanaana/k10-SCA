@@ -21,7 +21,7 @@ function error(message, status = 400) {
 
 function authorized(request, env) {
   const header = request.headers.get("Authorization") || "";
-  const match = header.match(/^Basic\\s+(.+)$/i);
+  const match = header.match(/^Basic\s+(.+)$/i);
   if (!match || !env.DASHBOARD_USERNAME || !env.DASHBOARD_PASSWORD) {
     return { ok: false, status: 401 };
   }
