@@ -1,12 +1,14 @@
 import os
 import re
 import time
+import secrets
 from functools import lru_cache
 from typing import Any
 
 import requests
 from bs4 import BeautifulSoup
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.responses import FileResponse
 from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +23,20 @@ app = FastAPI(
     description="On-demand SEC 10-K/10-K-A search and retrieval. Filing bodies are not persisted.",
     version="0.1.0",
 )
+
+security = HTTPBasic()
+
+
+def require_auth(credentials: HTTPBasicCredentials = Depends(security)):
+    expected = os.getenv("DASHBOARD_PASSWORD")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Dashboard is not configured. Set DASHBOARD_PASSWORD in the hosting environment.")
+    valid_user = secrets.compare_digest(credentials.username, "k10")
+    valid_password = secrets.compare_digest(credentials.password, expected)
+    if not (valid_user and valid_password):
+        raise HTTPException(status_code=401, detail="Incorrect dashboard credentials.", headers={"WWW-Authenticate": "Basic"})
+    return credentials.username
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -118,7 +134,7 @@ def all_company_filings(cik: str) -> list[dict[str, Any]]:
     return sorted(unique.values(), key=lambda r: r.get("filingDate") or "", reverse=True)
 
 
-@app.get("/")
+@app.get("/", dependencies=[Depends(require_auth)])
 def root():
     dashboard = Path(__file__).parent / "static" / "index.html"
     return FileResponse(dashboard)
@@ -129,7 +145,7 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/api/search")
+@app.get("/api/search", dependencies=[Depends(require_auth)])
 def search_companies(query: str = Query(..., min_length=1, max_length=100)):
     try:
         company = resolve_company(query)
@@ -140,7 +156,7 @@ def search_companies(query: str = Query(..., min_length=1, max_length=100)):
         raise
 
 
-@app.get("/api/filings")
+@app.get("/api/filings", dependencies=[Depends(require_auth)])
 def list_filings(
     query: str = Query(..., min_length=1, max_length=100),
     year: int | None = Query(default=None, ge=1993, le=2100),
@@ -184,7 +200,7 @@ def extract_item(text: str, item: str) -> str:
     return text[start:end].strip()
 
 
-@app.get("/api/filing/{cik}/{accession}")
+@app.get("/api/filing/{cik}/{accession}", dependencies=[Depends(require_auth)])
 def get_filing(
     cik: str,
     accession: str,
