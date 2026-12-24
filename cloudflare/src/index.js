@@ -138,8 +138,8 @@ async function extractHtmlText(response) {
   const blockTags = "p,div,br,tr,td,th,h1,h2,h3,h4,h5,li,section,article";
   const rewriter = new HTMLRewriter()
     .on("script,style,noscript,ix\\:header", { element(element) { element.remove(); } })
-    .on(blockTags, { element(element) { element.after("\n"); } })
-    .on("body", {
+    .on(blockTags, { element(element) { element.before("\\n"); element.after("\\n"); } })
+    .on("*", {
       text(part) {
         if (length >= MAX_TEXT_CHARS) return;
         const piece = part.text.slice(0, MAX_TEXT_CHARS - length);
