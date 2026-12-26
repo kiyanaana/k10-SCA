@@ -4,7 +4,7 @@
 
 k10 is organized as one integrated application with two primary engines:
 
-1. **data engine** — company master data, sec edgar retrieval, filing metadata, original filing storage, extracted text, and provenance.
+1. **data engine** — company master data, SEC EDGAR retrieval, filing metadata, on-demand text extraction, and provenance.
 2. **analytical engine** — six independent research modules operating on a shared filing and company data layer.
 3. **workspace** — company records, filing library, module dashboards, user uploads, comparisons, methodology, and saved analyses.
 
@@ -31,10 +31,11 @@ The current Worker already exposes the six-module full-text analysis endpoint an
 
 ## persistence architecture
 
-Use Cloudflare D1 for relational records and R2 for source documents and user uploads.
+Use the existing Cloudflare D1 database for SEC filing metadata, analysis records, module results, evidence passages, methodology versions, and audit events. The zero-budget configuration does not use R2.
 
 - D1 schema: `cloudflare/schema.sql`
-- R2 stores original SEC filing documents and uploaded report files.
+- SEC source documents remain on EDGAR and are fetched on demand; the platform does not retain full filing text.
+- User uploads are processed in request memory and are not persisted to D1, R2, or the repository.
 - D1 stores company, filing, analysis, module result, methodology-version, upload metadata, and audit records.
 - Store content hashes and SEC accession numbers to prevent duplicate documents and preserve source identity.
 - Keep raw source documents immutable. Reprocessing creates a new analysis record with model and framework versions rather than overwriting old results.
@@ -43,12 +44,11 @@ Use Cloudflare D1 for relational records and R2 for source documents and user up
 
 1. Resolve a company to its SEC CIK and upsert the company master record.
 2. Fetch filing submissions metadata and upsert filing rows.
-3. Retrieve the SEC primary document only when requested or scheduled.
-4. Save the original document to R2 and record its SHA-256 hash and source URL in D1.
-5. Extract and normalize text; retain paragraph identifiers and extraction version.
-6. Run the six modules; persist the raw analysis JSON and normalized module results.
-7. Render company and industry dashboards from D1 queries.
-8. Preserve a complete lineage path from every finding to the source filing and passage.
+3. Retrieve the SEC primary document only when requested.
+4. Extract and normalize text in memory; preserve paragraph identifiers during analysis.
+5. Run the six modules; persist SEC analysis JSON, module results, and evidence passages in D1.
+6. Render saved SEC analysis history and module dashboards from D1.
+7. Preserve a lineage path from every finding to its SEC accession, source URL, and passage identifier.
 
 ## scientific governance
 
@@ -62,7 +62,7 @@ Use Cloudflare D1 for relational records and R2 for source documents and user up
 
 ## next implementation milestones
 
-1. Provision D1 and R2 and bind them to a staging Worker.
+1. Bind the existing D1 database to a staging Worker; no R2 bucket is required.
 2. Add durable API endpoints for company, filing, upload, analysis, and module-result records.
 3. Move the workspace saved-analysis register from browser local storage to D1.
 4. Add persistent SEC document retrieval and duplicate detection.
