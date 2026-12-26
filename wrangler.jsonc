@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "k10-edgar",
   "main": "cloudflare/src/index.js",
-  "compatibility_date": "2026-12-25",
+  "compatibility_date": "2025-12-01",
   "assets": {
     "directory": "./cloudflare/public",
     "binding": "ASSETS",
@@ -17,5 +17,10 @@
   ],
   "ai": {
     "binding": "AI"
+  },
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
   }
 }
