@@ -178,3 +178,8 @@ html extraction inserts paragraph boundaries around block-level elements and lin
 ### inter-rater reliability
 
 for two annotators with complete overlap, report pairwise cohens kappa. for multiple annotators or incomplete overlap, report krippendorff's alpha for nominal data. calculate reliability on independent pre-adjudication labels only; never include the adjudicated gold label as if it were an independent rater. report the number of multiply-rated units and the label distribution alongside the coefficient.
+
+
+## development and holdout separation
+
+every annotation is assigned before adjudication to one of three splits: development, holdout, or pilot. dictionary evaluation can select development or holdout; model validation uses holdout only. pilot and unassigned annotations never enter reported model metrics. the platform requires at least two independent, non-adjudicated annotators before a separate adjudicated gold label can be saved. inter-rater reliability is calculated from independent pre-adjudication labels, not adjudicated labels. keep holdout filings or companies entirely separate from development filings or companies; do not split sentences randomly across the same report.
