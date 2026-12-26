@@ -449,7 +449,7 @@ async function k10PersistSecAnalysis(env,filing,analysis){
  const statements=[
   db.prepare("INSERT INTO companies (cik,ticker,company_name,updated_at) VALUES (?,?,?,?) ON CONFLICT(cik) DO UPDATE SET ticker=excluded.ticker,company_name=excluded.company_name,updated_at=excluded.updated_at").bind(cik,filing.ticker||null,companyName,now),
   db.prepare("INSERT INTO filings (accession_number,cik,form_type,filing_date,report_date,sec_document_url,retrieval_status,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(accession_number) DO UPDATE SET sec_document_url=excluded.sec_document_url,retrieval_status='analyzed',updated_at=excluded.updated_at").bind(filing.accessionNumber,cik,filing.form||"10-K",filing.filingDate||now.slice(0,10),filing.reportDate||null,filing.documentUrl,"analyzed",now),
-  db.prepare("INSERT INTO analyses (analysis_id,accession_number,source_type,company_name,ticker,cik,report_date,model_name,model_version,framework_version,analysis_version,overall_summary,raw_result_json,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(analysisId,filing.accessionNumber,"sec",companyName,filing.ticker||null,cik,filing.reportDate||null,analysis.model||null,analysis.model||null,"k10-framework-2-fulltext",analysis.analysis_version||null,analysis.overall_summary||null,JSON.stringify(analysis),"completed",now),
+  db.prepare("INSERT INTO analyses (analysis_id,accession_number,source_type,company_name,ticker,cik,report_date,model_name,model_version,framework_version,analysis_version,overall_summary,raw_result_json,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(analysisId,filing.accessionNumber,"sec",companyName,filing.ticker||null,cik,filing.reportDate||null,analysis.model||null,analysis.model||null,"k10-framework-3-research-references",analysis.analysis_version||null,analysis.overall_summary||null,JSON.stringify(analysis),"completed",now),
   db.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","analysis_saved","analysis",analysisId,JSON.stringify({accession:filing.accessionNumber,cik}),now)
  ];
  for(const mod of mods){
@@ -497,12 +497,13 @@ async function k10SyncSicCatalog(env){
   const code=cells[0].trim(),name=cells[2].trim(),division=k10SicDivision(code);
   if(/^\d{3,4}$/.test(code)&&name&&division)items.push({code,name,division});
  }
- if(!items.length)throw Object.assign(new Error("the sec sic code page could not be parsed; no catalog records were changed."),{status:502});
+ const uniqueItems=[...new Map(items.map(item=>[item.code,item])).values()];
+ if(uniqueItems.length!==444)throw Object.assign(new Error("SEC SIC catalog validation failed: expected 444 unique codes but parsed "+uniqueItems.length+"; no catalog records were changed."),{status:502});
  const now=new Date().toISOString(),statements=[];
  for(const [code,name] of SIC_DIVISIONS){
   statements.push(env.DB.prepare("INSERT INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?) ON CONFLICT(classification_system,classification_code) DO UPDATE SET industry_name=excluded.industry_name,parent_code=excluded.parent_code").bind("sic-division-"+code,name,"sec_sic_division",code,null));
  }
- for(const x of items){
+ for(const x of uniqueItems){
   statements.push(env.DB.prepare("INSERT INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?) ON CONFLICT(classification_system,classification_code) DO UPDATE SET industry_name=excluded.industry_name,parent_code=excluded.parent_code").bind("sic-"+x.code,x.name,"sec_sic",x.code,x.division));
  }
  for(let i=0;i<statements.length;i+=80)await env.DB.batch(statements.slice(i,i+80));
@@ -572,26 +573,14 @@ async function k10GicsOverview(env){
 }
 async function k10IndustryOverview(env){
  if(!env.DB)return {industries:[],total_companies:0,classified:0,pending:0,divisions:[]};
- let catalogCount=await env.DB.prepare("SELECT COUNT(*) AS n FROM industry_groups WHERE classification_system='sec_sic'").first().then(x=>Number(x?.n||0));
- let catalogSync=null;
- if(catalogCount===0){
-  try{catalogSync=await k10SyncSicCatalog(env);catalogCount=catalogSync.sic_code_count;}
-  catch(error){catalogSync={error:error.message||"SEC SIC catalog import failed"};}
- }
- // Automatically complete a small first-run sample; larger universes remain explicitly batch-controlled.
- const initialPending=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
- const initialPendingCount=Number(initialPending?.n||0);
- let initialEnrichment=null;
- if(initialPendingCount>0&&initialPendingCount<=30){
-  initialEnrichment=await k10EnrichIndustryBatch(env,initialPendingCount);
- }
+ const catalogCount=await env.DB.prepare("SELECT COUNT(*) AS n FROM industry_groups WHERE classification_system='sec_sic'").first().then(x=>Number(x?.n||0));
  const [totals,industries,allSic]=await Promise.all([
   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN sic_code IS NOT NULL AND sic_code!='unknown' THEN 1 ELSE 0 END) AS classified,SUM(CASE WHEN sic_code IS NULL OR sic_code='' THEN 1 ELSE 0 END) AS pending FROM companies WHERE ticker IS NOT NULL").first(),
   env.DB.prepare("SELECT sic_code,industry,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code,industry ORDER BY companies DESC,industry LIMIT 600").all(),
   env.DB.prepare("SELECT sic_code,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code").all()
  ]);
  const divisionCounts={};for(const row of allSic.results||[]){const code=k10SicDivision(row.sic_code);if(code)divisionCounts[code]=(divisionCounts[code]||0)+Number(row.companies||0);}
- return {total_companies:Number(totals?.total||0),classified:Number(totals?.classified||0),pending:Number(totals?.pending||0),industries:industries.results||[],divisions:SIC_DIVISIONS.map(([code,name])=>({code,name,companies:divisionCounts[code]||0})),sic_catalog:catalogCount,sic_catalog_expected:444,sic_catalog_complete:catalogCount===444,catalog_sync:catalogSync,initial_enrichment:initialEnrichment,source:"sec submissions api · sec standard industrial classification",refreshed_at:new Date().toISOString()};
+ return {total_companies:Number(totals?.total||0),classified:Number(totals?.classified||0),pending:Number(totals?.pending||0),industries:industries.results||[],divisions:SIC_DIVISIONS.map(([code,name])=>({code,name,companies:divisionCounts[code]||0})),sic_catalog:catalogCount,sic_catalog_expected:444,sic_catalog_complete:catalogCount===444,catalog_sync:null,initial_enrichment:null,source:"sec submissions api · sec standard industrial classification",refreshed_at:new Date().toISOString()};
 }
 async function k10IndustryCompanies(env,sic,limit=100,offset=0){
  if(!env.DB)return {companies:[],count:0};
@@ -753,6 +742,25 @@ async function route(request, env) {
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil((async () => {
+      if (!env.DB) return;
+      const catalog = await env.DB.prepare("SELECT COUNT(*) AS n FROM industry_groups WHERE classification_system='sec_sic'").first();
+      const catalogCount = Number(catalog?.n || 0);
+      let catalogResult = null;
+      if (catalogCount !== 444) catalogResult = await k10SyncSicCatalog(env);
+      const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
+      const pendingCount = Number(pending?.n || 0);
+      const enrichment = pendingCount ? await k10EnrichIndustryBatch(env, 50) : { processed: 0, pending: 0, complete: true };
+      const details = { cron: controller.cron || null, catalog_count: catalogResult?.sic_code_count ?? catalogCount, enrichment };
+      await env.DB.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","scheduled_industry_refresh","industry_universe","sec_ticker_directory",JSON.stringify(details),new Date().toISOString()).run();
+    })().catch(async (err) => {
+      console.error("scheduled industry refresh failed", err);
+      try {
+        await env.DB?.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","scheduled_industry_refresh_failed","industry_universe","sec_ticker_directory",JSON.stringify({ error: err?.message || "unknown error" }),new Date().toISOString()).run();
+      } catch (auditError) { console.error("could not record scheduled refresh failure", auditError); }
+    }));
+  },
   async fetch(request, env) {
     const auth = authorized(request, env);
     if (!auth.ok) {
