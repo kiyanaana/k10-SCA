@@ -51,3 +51,7 @@ the laboratory presents alertness, accessibility, decisiveness, swiftness, and f
 - do not interpret raw sentence counts as comparable scores without normalization and coverage controls.
 - do not report a model as validated until an adjudicated test set and performance results exist.
 - preserve the exact filing accession, source url, sentence id, dictionary version, model version, and analysis framework for each result.
+
+## sic enrichment operations
+
+sec sic enrichment is now tracked in a persistent per-company queue. scheduled batches are bounded to 20 companies, run with four concurrent lookups, and record attempt count, last error, lock time, and next retry time. transient failures use exponential backoff up to five attempts; companies with no reported sic are marked `no_sic` rather than retried indefinitely. administrators can requeue failed or exhausted lookups from the system administration page. this queue is separate from the 10-k analysis queue.
