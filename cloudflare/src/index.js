@@ -528,12 +528,13 @@ async function k10EnrichIndustryBatch(env,limit=30){
   try{
    const sub=await cachedSecJson(SEC_DATA+"/submissions/CIK"+company.cik+".json",env,86400);
    const sic=String(sub.sic||"").trim(),description=String(sub.sicDescription||"").trim();
-   const industry=sic?description||k10SicDivision(sic):"unclassified";
+   const catalog=sic?await env.DB.prepare("SELECT industry_name FROM industry_groups WHERE classification_system='sec_sic' AND classification_code=?").bind(sic).first():null;
+   const industry=sic?catalog?.industry_name||description||"unlisted sic code":"unclassified";
    const now=new Date().toISOString();
    const statements=[env.DB.prepare("UPDATE companies SET sic_code=?,industry=?,updated_at=? WHERE cik=?").bind(sic||"unknown",industry,now,company.cik)];
    if(sic){
     const industryId="sic-"+sic;
-    statements.push(env.DB.prepare("INSERT OR IGNORE INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?)").bind(industryId,industry,"sec_sic",sic,sic.slice(0,2)));
+    statements.push(env.DB.prepare("INSERT OR IGNORE INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?)").bind(industryId,industry,"sec_sic",sic,k10SicDivision(sic)));
     statements.push(env.DB.prepare("INSERT OR IGNORE INTO company_industries (cik,industry_id,assignment_source,effective_from) VALUES (?,?,?,?)").bind(company.cik,industryId,"sec_submissions_sic",now.slice(0,10)));
    }
    const latest=filingRecords(sub).filter(f=>f.form==="10-K").sort((a,b)=>String(b.filingDate||"").localeCompare(String(a.filingDate||"")))[0];
@@ -557,12 +558,14 @@ async function k10GicsOverview(env){
  return {taxonomy:"gics",levels:[{level:"sector",count:11},{level:"industry_group",count:25},{level:"industry",count:74},{level:"sub_industry",count:163}],sectors:GICS_SECTORS.map(([code,name])=>({code,name})),companies:Number(total?.n||0),assigned:Number(assigned?.n||0),unassigned:Math.max(0,Number(total?.n||0)-Number(assigned?.n||0)),source:"msci and s&p dow jones indices · gics",note:"gics is proprietary. the dashboard stores the 11 sector labels and supports deeper licensed taxonomy imports; it does not reproduce the full 25/74/163 classification tree or infer company assignments from sic."};
 }
 async function k10IndustryOverview(env){
- if(!env.DB)return {industries:[],total_companies:0,classified:0,pending:0};
- const [totals,industries]=await Promise.all([
+ if(!env.DB)return {industries:[],total_companies:0,classified:0,pending:0,divisions:[]};
+ const [totals,industries,allSic]=await Promise.all([
   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN sic_code IS NOT NULL AND sic_code!='unknown' THEN 1 ELSE 0 END) AS classified,SUM(CASE WHEN sic_code IS NULL OR sic_code='' THEN 1 ELSE 0 END) AS pending FROM companies WHERE ticker IS NOT NULL").first(),
-  env.DB.prepare("SELECT sic_code,industry,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code,industry ORDER BY companies DESC,industry LIMIT 500").all()
+  env.DB.prepare("SELECT sic_code,industry,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code,industry ORDER BY companies DESC,industry LIMIT 600").all(),
+  env.DB.prepare("SELECT sic_code,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code").all()
  ]);
- return {total_companies:Number(totals?.total||0),classified:Number(totals?.classified||0),pending:Number(totals?.pending||0),industries:industries.results||[],source:"sec submissions api · sic classification",refreshed_at:new Date().toISOString()};
+ const divisionCounts={};for(const row of allSic.results||[]){const code=k10SicDivision(row.sic_code);if(code)divisionCounts[code]=(divisionCounts[code]||0)+Number(row.companies||0);}
+ return {total_companies:Number(totals?.total||0),classified:Number(totals?.classified||0),pending:Number(totals?.pending||0),industries:industries.results||[],divisions:SIC_DIVISIONS.map(([code,name])=>({code,name,companies:divisionCounts[code]||0})),sic_catalog:await env.DB.prepare("SELECT COUNT(*) AS n FROM industry_groups WHERE classification_system='sec_sic'").first().then(x=>Number(x?.n||0)),source:"sec submissions api · sec standard industrial classification",refreshed_at:new Date().toISOString()};
 }
 async function k10IndustryCompanies(env,sic,limit=100,offset=0){
  if(!env.DB)return {companies:[],count:0};
