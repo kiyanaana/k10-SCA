@@ -556,7 +556,7 @@ async function extractHtmlText(response) {
     .on("*", {
       element(element) {
         const tag = String(element.tagName || "").toLowerCase();
-        if (tag === "ix:header" || tag === "ix:hidden" || tag === "ix:footnote") {
+        if (tag === "ix:header" || tag === "ix:hidden") {
           element.remove();
           return;
         }
