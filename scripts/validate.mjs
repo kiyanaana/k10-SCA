@@ -21,6 +21,11 @@ check(worker.includes("loughran & mcdonald") && worker.includes("gentzkow, kelly
 check(html.includes('id="referenceCount"') && html.includes('id="referenceModule"') && html.includes("function renderReferences()"), "methodology page must render a searchable, filterable reference library");
 check(!worker.includes("Smyth et al. (2024)") && !worker.includes("Owusu-Berko (2025)"), "remove poorly matched generic citations from module foundations");
 check(html.includes('id="page-industry"'), "workspace must include the industry benchmark page");
+check(worker.includes("function k10SyncSicCatalog") && worker.includes("SEC_SIC_URL"), "Worker must import the SEC official SIC code catalog");
+check(worker.includes("const GICS_SECTORS") && worker.includes("async function k10GicsOverview"), "Worker must expose the distinct GICS sector hierarchy");
+check(html.includes("444 codes") && html.includes("11 sectors, 25 industry groups, 74 industries and 163 sub-industries"), "industry page must present the specified SIC and GICS structures");
+check(html.includes("standard-industrial-classification-sic-code-list") && html.includes("methodology-gics.pdf"), "industry page must link to official SEC and GICS sources");
+
 check(html.includes('data-page="industry"'), "workspace must link to the industry benchmark page");
 check(worker.includes("SEC_SIC_URL") && worker.includes("SIC_DIVISIONS") && worker.includes("k10SyncSicCatalog"), "worker must import the official SEC SIC catalog and ten divisions");
 check(worker.includes("classification_system='sec_sic'") && worker.includes("k10SicDivision"), "company SIC assignments must retain official SIC codes and division hierarchy");
