@@ -118,11 +118,11 @@ check(!worker.includes('prediction_count>0&&o.score>=threshold'), "model evaluat
 
 check(worker.includes("new Intl.Segmenter") && worker.includes("paragraph-aware-sentence-v2") && worker.includes("paragraphTags"), "document extraction must preserve paragraph-aware segmentation provenance");
 const segmentStart = worker.indexOf("function k10SegmentDocument(");
-const segmentEnd = worker.indexOf("\\nfunction k10ParseJson", segmentStart);
+const segmentEnd = worker.indexOf("\nfunction k10ParseJson", segmentStart);
 if (segmentStart >= 0 && segmentEnd > segmentStart) {
   try {
     const segmentDocument = new Function(worker.slice(segmentStart, segmentEnd) + "; return k10SegmentDocument;")();
-    const sample = "ITEM 1. BUSINESS\\n\\nWe monitor supplier lead times, e.g. 3.5 days. We update forecasts rapidly.\\nWe can redirect capacity across facilities.\\n\\nITEM 1A. RISK FACTORS\\n\\nA disruption may delay inbound materials.";
+    const sample = "ITEM 1. BUSINESS\n\nWe monitor supplier lead times, e.g. 3.5 days. We update forecasts rapidly.\nWe can redirect capacity across facilities.\n\nITEM 1A. RISK FACTORS\n\nA disruption may delay inbound materials.";
     const parsed = segmentDocument(sample);
     const units = parsed.chunks.flatMap((chunk) => chunk.units);
     check(parsed.paragraphs === 2, "segmenter must preserve paragraph-like source blocks");
