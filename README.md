@@ -51,3 +51,18 @@ The SEC is the primary external source:
 - https://www.sec.gov/Archives/edgar/data/
 
 The production configuration is `wrangler.jsonc`. The deployed Worker uses the existing account configuration and existing secrets; no new subscription, payment method, R2 bucket, or identity verification was activated. The account's billing usage is not visible through the connected API, so this deployment does not certify that future usage beyond the existing plan's included quota is free.
+
+
+## research platform
+
+open the protected [k-10 research workspace](https://k10-edgar.k10edgar.workers.dev/research) using the existing dashboard authentication. the research workspace adds a searchable sec filing data center, sic-based industry intelligence, paragraph-aware text extraction, sentence-level evidence search, a five-dimensional supply-chain agility laboratory, blinded validation workflows, and ingestion administration.
+
+### research integrity
+
+- the agility framework is grounded in gligor, holcomb, and stank (2013), with operational definitions informed by christopher (2000) and sharifi and zhang (1999).
+- the text pipeline is an evidence-discovery system; its sparse passage output is not an exhaustive negative/positive sentence classifier.
+- the validation classifier is evaluated separately against source-verified, human-adjudicated holdout sentences. it never receives gold labels.
+- development and holdout are company-disjoint. at least two independent raters and a separate adjudicator are required for gold labels.
+- text evidence measures disclosure, not realized agility or operating performance. no aggregate agility score is presented until the measurement model has adequate empirical validation.
+
+see [research methodology](docs/research-methodology.md) and [research platform guide](docs/research-platform-guide.md).

@@ -17,20 +17,21 @@ the dashboard compares company coverage across sic divisions and sic industry gr
 
 ## text analysis engine
 
-the engine segments extracted filing text into sentence ids, runs sentence-level evidence classification, checks model quotes against the source sentence, stores model/pipeline versions, and indexes evidence embeddings. semantic search uses dense embeddings when available and lexical fallback otherwise.
+the full-filing engine performs contextual evidence discovery over paragraph-aware, sentence-identified text. it retains a limited set of source-verified passages per chunk; it is not an exhaustive sentence classifier, and unreturned passages must not be treated as negative labels. it stores model/pipeline versions and evidence embeddings. semantic search uses dense embeddings when available and lexical fallback otherwise. a separate blinded classifier predicts exact human-annotated sentence × dimension units for model validation.
 
 ## supply chain agility laboratory
 
-the laboratory presents the five dimensions independently. evidence passages retain source sentence, parent paragraph, section, accession, report date, evidence type, uncertainty, and model confidence annotation. comparisons are evidence comparisons, not validated numeric performance scores.
+the laboratory presents alertness, accessibility, decisiveness, swiftness, and flexibility independently. evidence passages retain source sentence, parent block, section, accession, report date, evidence type, uncertainty, and model confidence annotation. comparisons are evidence comparisons, not validated numeric performance scores. a lack of detected disclosure is not evidence that the firm lacks the capability.
 
 ## research validation center
 
 1. register dictionary versions by dimension. seed and expanded terms must be accompanied by an expansion method, source references, and inclusion/exclusion criteria.
-2. annotate exact source sentences. use the adjudicated checkbox only after the label has completed the intended review/adjudication process.
-3. use at least two annotator ids on overlapping accession × sentence × dimension units to estimate pairwise cohens kappa.
-4. run the dictionary baseline against adjudicated labels.
-5. run model evaluation after the corresponding filings have been analyzed with the registered model/pipeline version.
-6. inspect the reported robustness and sensitivity outputs. confidence thresholds are exploratory, not calibrated probabilities.
+2. draw a reproducible sentence sample from an archived filing. choose a dimension, optional dictionary version, and seed. dictionary sampling returns both dictionary candidates and random non-candidates; the sampling frame, stratum, and inclusion probabilities are retained.
+3. assign every company to one split only: development, holdout, or pilot. the backend blocks cross-split reuse of a company. do not change the split after annotation begins.
+4. annotate exact archived source sentences. the accession, sentence id, parent block id, and normalized sentence text must match the archived filing. use two independent annotators before creating a separate adjudicated gold label; the adjudicator must use a distinct id.
+5. estimate inter-rater reliability on independent holdout annotations using pairwise cohens kappa and nominal krippendorff alpha. adjudicated labels are not counted as independent raters.
+6. evaluate dictionary versions on development or holdout, explicitly selecting the split. model predictions are blinded and holdout-only; the classifier never receives gold labels. predictions match by exact sentence hash, accession, sentence id, dimension, and model version.
+7. inspect class support, firm/filing counts, precision, recall, f1, specificity, accuracy, abstention and selective coverage. confidence thresholds are exploratory, not calibrated probabilities. sentence-level observations are clustered within firms, so company-cluster bootstrap is required before population inference.
 
 ## system administration
 

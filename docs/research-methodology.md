@@ -157,7 +157,7 @@ the platform can register benchmark protocols and persist robustness/sensitivity
 
 the production database was checked on 2026-12-26:
 - 7,940 companies in the sec company universe;
-- 658 indexed 10-k/10-k/a filing metadata records;
+- 658 indexed 10-k/10-k/a filing metadata records and five cross-division technical pilot jobs queued;
 - 0 completed sec analyses;
 - 0 persisted evidence passages;
 - 0 archived filing-text chunks;
