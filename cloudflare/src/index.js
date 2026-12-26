@@ -651,6 +651,7 @@ async function route(request, env) {
 
 
   if(request.method==="POST"&&url.pathname==="/api/industry/universe/sync")return json(await k10SyncIndustryUniverse(env));
+  if(request.method==="POST"&&url.pathname==="/api/industry/enrich"){const limit=Math.min(50,Math.max(1,Number(url.searchParams.get("limit")||30)));return json(await k10EnrichIndustryBatch(env,limit));}
   if(request.method==="GET"&&url.pathname==="/api/industries")return json(await k10IndustryOverview(env));
   if(request.method==="GET"&&url.pathname==="/api/industry/companies"){const sic=url.searchParams.get("sic")||"all",limit=Math.min(200,Math.max(1,Number(url.searchParams.get("limit")||100))),offset=Math.max(0,Number(url.searchParams.get("offset")||0));return json(await k10IndustryCompanies(env,sic,limit,offset));}
   if(request.method==="GET"&&url.pathname==="/api/industries/retail")return json(await k10RetailBenchmark(env));
@@ -756,10 +757,6 @@ async function route(request, env) {
 }
 
 export default {
-  async scheduled(controller,env,ctx){
-    try{const result=await k10EnrichIndustryBatch(env,30);if(result.processed)console.log("industry enrichment",JSON.stringify({processed:result.processed,pending:result.pending,errors:result.errors}));}
-    catch(error){console.error("industry enrichment failed",error?.message||error);}
-  },
   async fetch(request, env) {
     const auth = authorized(request, env);
     if (!auth.ok) {
