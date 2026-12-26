@@ -17,6 +17,30 @@ const RESEARCH_FOUNDATION = {
  measurement:["Akyüz & Erkan (2009)","Dahinine et al. (2024)","Piotrowicz et al. (2021)"]
 };
 
+
+const RETAIL_COHORT = [
+ {ticker:"WMT",segment:"general merchandise & grocery"},
+ {ticker:"COST",segment:"warehouse clubs"},
+ {ticker:"HD",segment:"home improvement"},
+ {ticker:"TJX",segment:"off-price apparel & home"},
+ {ticker:"LOW",segment:"home improvement"},
+ {ticker:"ROST",segment:"off-price apparel"},
+ {ticker:"TGT",segment:"general merchandise"},
+ {ticker:"ORLY",segment:"automotive parts"},
+ {ticker:"AZO",segment:"automotive parts"},
+ {ticker:"WSM",segment:"home furnishings"},
+ {ticker:"DG",segment:"discount variety"},
+ {ticker:"ULTA",segment:"beauty specialty"},
+ {ticker:"DLTR",segment:"discount variety"},
+ {ticker:"BURL",segment:"off-price apparel & home"},
+ {ticker:"BBY",segment:"consumer electronics"},
+ {ticker:"TSCO",segment:"rural lifestyle & agriculture"},
+ {ticker:"GME",segment:"gaming specialty"},
+ {ticker:"BJ",segment:"warehouse clubs"},
+ {ticker:"DKS",segment:"sporting goods"},
+ {ticker:"FIVE",segment:"discount specialty"}
+];
+
 // Preprocessing is deliberately limited to normalization and lossless segmentation.
 // No keyword, dictionary, or module-based filtering occurs before the model sees the text.
 function k10SegmentDocument(text,maxChunkChars=26000){
@@ -469,10 +493,59 @@ async function k10PersistSecAnalysis(env,filing,analysis){
  await db.batch(statements);return {persisted:true,analysis_id:analysisId};
 }
 
+
+async function k10RetailBenchmark(env){
+ const directory=await companyIndex(env),byTicker=new Map(directory.map(c=>[String(c.ticker||"").toUpperCase(),c]));
+ const rows=await k10Pool(RETAIL_COHORT,4,async item=>{
+  const company=byTicker.get(item.ticker);
+  if(!company)return {...item,company_name:item.ticker,cik:null,segment:item.segment,filing:null,availability:"not_in_sec_directory"};
+  try{
+   const submissions=await cachedSecJson(SEC_DATA+"/submissions/CIK"+company.cik+".json",env,3600);
+   const latest=filingRecords(submissions).filter(f=>f.form==="10-K").sort((a,b)=>String(b.filingDate||"").localeCompare(String(a.filingDate||"")))[0]||null;
+   const filing=latest?{...latest,cik:company.cik,company:company.name,ticker:item.ticker,filingUrl:latest.primaryDocument?SEC_ARCHIVES+"/"+Number(company.cik)+"/"+latest.accessionNumber.replace(/-/g,"")+"/"+latest.primaryDocument:null}:null;
+   return {...item,company_name:company.name,cik:company.cik,segment:item.segment,filing,availability:filing?"available":"no_recent_10k"};
+  }catch(error){return {...item,company_name:company.name,cik:company.cik,segment:item.segment,filing:null,availability:"sec_metadata_error",error:error.message||"metadata unavailable"};}
+ });
+ const valid=rows.filter(r=>r.cik);
+ if(env.DB&&valid.length){
+  const now=new Date().toISOString(),day=now.slice(0,10),statements=[
+   env.DB.prepare("INSERT OR IGNORE INTO industry_groups (industry_id,industry_name,classification_system,classification_code) VALUES (?,?,?,?)").bind("retail-us-20","u.s. retail — 20-company benchmark","k10_curated_cohort","retail-us-20")
+  ];
+  for(const row of valid){
+   statements.push(env.DB.prepare("INSERT INTO companies (cik,ticker,company_name,industry,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(cik) DO UPDATE SET ticker=excluded.ticker,company_name=excluded.company_name,industry=excluded.industry,updated_at=excluded.updated_at").bind(row.cik,row.ticker,row.company_name,"Retail — "+row.segment,now));
+   statements.push(env.DB.prepare("INSERT INTO company_industries (cik,industry_id,assignment_source,effective_from) VALUES (?,?,?,?) ON CONFLICT(cik,industry_id,effective_from) DO NOTHING").bind(row.cik,"retail-us-20","curated_cohort",day));
+   if(row.filing)statements.push(env.DB.prepare("INSERT INTO filings (accession_number,cik,form_type,filing_date,report_date,primary_document,sec_document_url,retrieval_status,updated_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(accession_number) DO UPDATE SET primary_document=excluded.primary_document,sec_document_url=excluded.sec_document_url,updated_at=excluded.updated_at").bind(row.filing.accessionNumber,row.cik,row.filing.form,row.filing.filingDate,row.filing.reportDate||null,row.filing.primaryDocument||null,row.filing.filingUrl||"", "metadata_only",now));
+  }
+  await env.DB.batch(statements);
+ }
+ const ciks=valid.map(r=>r.cik),latestAnalysis={};
+ if(env.DB&&ciks.length){
+  const marks=ciks.map(()=>"?").join(",");
+  const found=await env.DB.prepare("SELECT analysis_id,accession_number,company_name,ticker,cik,report_date,created_at FROM analyses WHERE source_type='sec' AND cik IN ("+marks+") ORDER BY created_at DESC LIMIT 500").bind(...ciks).all();
+  for(const a of found.results||[])if(!latestAnalysis[a.cik])latestAnalysis[a.cik]=a;
+  const ids=Object.values(latestAnalysis).map(a=>a.analysis_id);
+  if(ids.length){
+   const moduleMarks=ids.map(()=>"?").join(",");
+   const mods=await env.DB.prepare("SELECT analysis_id,module_id,evidence_status,findings_json,dimensions_json FROM module_results WHERE analysis_id IN ("+moduleMarks+")").bind(...ids).all();
+   const byId={};
+   for(const m of mods.results||[]){let findings=[],dimensions=[];try{findings=JSON.parse(m.findings_json||"[]")}catch{}try{dimensions=JSON.parse(m.dimensions_json||"[]")}catch{};(byId[m.analysis_id]||(byId[m.analysis_id]=[])).push({id:m.module_id,evidence_status:m.evidence_status,findings_count:findings.length,dimensions});}
+   for(const a of Object.values(latestAnalysis))a.modules=byId[a.analysis_id]||[];
+  }
+ }
+ const companies=rows.map(row=>{
+  const a=row.cik?latestAnalysis[row.cik]||null:null;
+  const current=!!(a&&row.filing&&a.accession_number===row.filing.accessionNumber);
+  return {...row,latest_analysis:a?{analysis_id:a.analysis_id,accession_number:a.accession_number,report_date:a.report_date,created_at:a.created_at,modules:a.modules||[]}:null,current_report_analyzed:current,analysis_status:current?"current_report_analyzed":a?"older_report_analyzed": "not_analyzed"};
+ });
+ return {industry:{id:"retail-us-20",name:"u.s. retail",cohort_size:RETAIL_COHORT.length,classification:"curated research cohort; not a formal exchange or sic industry classification"},companies,modules:ANALYSIS_MODULES.map(m=>({id:m.id,name:m.name})),refreshed_at:new Date().toISOString(),storage:env.DB?"d1":"not_configured",policy:{scores_created:false,disclosure_is_not_performance:true,missing_disclosure_is_not_zero:true}};
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/health") return json({ status: "ok" });
 
+
+  if(request.method==="GET"&&url.pathname==="/api/industries/retail")return json(await k10RetailBenchmark(env));
 
   if(request.method==="GET"&&url.pathname==="/api/analyses"){
    if(!env.DB)return json({analyses:[],persistence:"not_configured"});
