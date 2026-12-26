@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS companies (
   ticker TEXT,
   company_name TEXT NOT NULL,
   sic_code TEXT,
+  sic_division TEXT,
   industry TEXT,
   exchange TEXT,
   first_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -189,3 +190,5 @@ CREATE INDEX IF NOT EXISTS idx_evidence_analysis ON evidence_passages(analysis_i
 CREATE INDEX IF NOT EXISTS idx_industry_classification ON industry_groups(classification_system, classification_code);
 CREATE INDEX IF NOT EXISTS idx_company_industries_effective ON company_industries(cik, effective_from, effective_to);
 CREATE INDEX IF NOT EXISTS idx_analysis_jobs_status ON analysis_jobs(status, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_companies_sic_division ON companies(sic_division);
