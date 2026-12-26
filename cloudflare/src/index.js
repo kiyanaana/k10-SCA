@@ -526,7 +526,7 @@ function k10ParseCsv(text){
  for(let i=0;i<text.length;i++){const ch=text[i],next=text[i+1];if(quoted){if(ch==='"'&&next==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}else if(ch==='"')quoted=true;else if(ch===","){row.push(field.trim());field=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&next==="\n")i++;row.push(field.trim());field="";if(row.some(v=>v!==""))rows.push(row);row=[]}else field+=ch}
  row.push(field.trim());if(row.some(v=>v!==""))rows.push(row);
  if(!rows.length)return [];
- const headers=rows.shift().map(v=>v.toLowerCase().replace(/[^a-z0-9]+/g,"_"));
+ const headers=rows.shift().map(v=>v.replace(/^\\uFEFF/,"").toLowerCase().replace(/[^a-z0-9]+/g,"_"));
  return rows.map(values=>Object.fromEntries(headers.map((key,i)=>[key,values[i]||""])));
 }
 async function k10ImportGicsAssignments(request,env){
@@ -540,9 +540,9 @@ async function k10ImportGicsAssignments(request,env){
  const missing=required.filter(k=>!Object.prototype.hasOwnProperty.call(rows[0],k));
  if(missing.length)throw Object.assign(new Error("missing csv columns: "+missing.join(", ")),{status:400});
  let assigned=0,unmatched=0,invalid=0;const now=new Date().toISOString().slice(0,10);
- for(let i=0;i<rows.length;i+=40){
+ for(let i=0;i<rows.length;i+=15){
   const statements=[];
-  for(const r of rows.slice(i,i+40)){
+  for(const r of rows.slice(i,i+15)){
    const cik=String(r.cik||"").replace(/\D/g,"").padStart(10,"0");
    const codes=[r.sector_code,r.industry_group_code,r.industry_code,r.sub_industry_code].map(x=>String(x||"").trim());
    const names=[r.sector,r.industry_group,r.industry,r.sub_industry].map(x=>String(x||"").trim());
