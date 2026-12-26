@@ -532,10 +532,18 @@ async function k10RetailBenchmark(env){
    for(const a of Object.values(latestAnalysis))a.modules=byId[a.analysis_id]||[];
   }
  }
+ const storedAccessions=new Set();
+ if(env.DB){
+  const accessions=rows.filter(r=>r.filing).map(r=>r.filing.accessionNumber);
+  if(accessions.length){
+   const stored=await env.DB.prepare("SELECT accession_number,COUNT(*) AS chunks FROM filing_text_chunks WHERE accession_number IN ("+accessions.map(()=>"?").join(",")+") GROUP BY accession_number").bind(...accessions).all();
+   for(const item of stored.results||[])if(Number(item.chunks)>0)storedAccessions.add(item.accession_number);
+  }
+ }
  const companies=rows.map(row=>{
   const a=row.cik?latestAnalysis[row.cik]||null:null;
   const current=!!(a&&row.filing&&a.accession_number===row.filing.accessionNumber);
-  return {...row,latest_analysis:a?{analysis_id:a.analysis_id,accession_number:a.accession_number,report_date:a.report_date,created_at:a.created_at,modules:a.modules||[]}:null,current_report_analyzed:current,analysis_status:current?"current_report_analyzed":a?"older_report_analyzed": "not_analyzed"};
+  return {...row,filing_text_stored:!!(row.filing&&storedAccessions.has(row.filing.accessionNumber)),latest_analysis:a?{analysis_id:a.analysis_id,accession_number:a.accession_number,report_date:a.report_date,created_at:a.created_at,modules:a.modules||[]}:null,current_report_analyzed:current,analysis_status:current?"current_report_analyzed":a?"older_report_analyzed": "not_analyzed"};
  });
  return {industry:{id:"retail-us-20",name:"u.s. retail",cohort_size:RETAIL_COHORT.length,classification:"curated research cohort; not a formal exchange or sic industry classification"},companies,modules:ANALYSIS_MODULES.map(m=>({id:m.id,name:m.name})),refreshed_at:new Date().toISOString(),storage:env.DB?"d1":"not_configured",policy:{scores_created:false,disclosure_is_not_performance:true,missing_disclosure_is_not_zero:true}};
 }
