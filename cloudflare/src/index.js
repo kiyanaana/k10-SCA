@@ -540,12 +540,46 @@ async function k10RetailBenchmark(env){
  return {industry:{id:"retail-us-20",name:"u.s. retail",cohort_size:RETAIL_COHORT.length,classification:"curated research cohort; not a formal exchange or sic industry classification"},companies,modules:ANALYSIS_MODULES.map(m=>({id:m.id,name:m.name})),refreshed_at:new Date().toISOString(),storage:env.DB?"d1":"not_configured",policy:{scores_created:false,disclosure_is_not_performance:true,missing_disclosure_is_not_zero:true}};
 }
 
+
+async function k10StoredFilingText(env,accession){
+ if(!env.DB)return null;
+ const result=await env.DB.prepare("SELECT text_content FROM filing_text_chunks WHERE accession_number=? ORDER BY chunk_index").bind(accession).all();
+ const rows=result.results||[];
+ return rows.length?rows.map(row=>row.text_content||"").join(""):null;
+}
+async function k10PreloadRetailTexts(env,start=0,limit=10){
+ if(!env.DB)throw Object.assign(new Error("D1 storage is not configured."),{status:503});
+ const cohort=await k10RetailBenchmark(env),targets=cohort.companies.slice(start,start+limit).filter(c=>c.filing);
+ const results=await k10Pool(targets,2,async company=>{
+  const accession=company.filing.accessionNumber;
+  try{
+   const existing=await env.DB.prepare("SELECT COUNT(*) AS n FROM filing_text_chunks WHERE accession_number=?").bind(accession).first();
+   if(Number(existing?.n||0)>0)return {ticker:company.ticker,status:"already_stored",chunks:Number(existing.n)};
+   const response=await secFetch(company.filing.filingUrl,env),text=await extractHtmlText(response);
+   if(!text)return {ticker:company.ticker,status:"empty_extraction"};
+   if(text.length>=MAX_TEXT_CHARS)return {ticker:company.ticker,status:"exceeds_text_limit",characters:text.length};
+   const encoder=new TextEncoder(),bytes=encoder.encode(text),digest=await crypto.subtle.digest("SHA-256",bytes);
+   const sha256=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,"0")).join("");
+   const now=new Date().toISOString(),chunkSize=8000,statements=[];
+   for(let i=0,part=0;i<text.length;i+=chunkSize,part++){
+    const chunk=text.slice(i,i+chunkSize);
+    statements.push(env.DB.prepare("INSERT INTO filing_text_chunks (accession_number,chunk_index,text_content,char_count,created_at) VALUES (?,?,?,?,?)").bind(accession,part,chunk,chunk.length,now));
+   }
+   statements.push(env.DB.prepare("UPDATE filings SET retrieval_status='stored',content_type='text/plain; charset=utf-8',content_sha256=?,byte_size=?,retrieved_at=?,updated_at=? WHERE accession_number=?").bind(sha256,bytes.byteLength,now,now,accession));
+   await env.DB.batch(statements);
+   return {ticker:company.ticker,status:"stored",chunks:statements.length-1,characters:text.length,bytes:bytes.byteLength};
+  }catch(error){return {ticker:company.ticker,status:"error",error:error.message||"preload failed"};}
+ });
+ return {industry:cohort.industry,range:{start,limit},results,stored:results.filter(r=>r.status==="stored"||r.status==="already_stored").length,failed:results.filter(r=>!["stored","already_stored"].includes(r.status)).length};
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/health") return json({ status: "ok" });
 
 
   if(request.method==="GET"&&url.pathname==="/api/industries/retail")return json(await k10RetailBenchmark(env));
+  if(request.method==="POST"&&url.pathname==="/api/industry/retail/preload"){const start=Math.max(0,Number(url.searchParams.get("start")||0)),limit=Math.min(10,Math.max(1,Number(url.searchParams.get("limit")||10)));return json(await k10PreloadRetailTexts(env,start,limit));}
 
   if(request.method==="GET"&&url.pathname==="/api/analyses"){
    if(!env.DB)return json({analyses:[],persistence:"not_configured"});
@@ -587,7 +621,7 @@ async function route(request, env) {
    const cik=rawCik.padStart(10,"0"),row=await findFiling(cik,accession,env);
    if(!row||!row.primaryDocument)return error("Filing or primary document not found in SEC submissions metadata.",404);
    const documentUrl=SEC_ARCHIVES+"/"+Number(cik)+"/"+accession.replace(/-/g,"")+"/"+row.primaryDocument;
-   const response=await secFetch(documentUrl,env),text=await extractHtmlText(response);
+   let text=await k10StoredFilingText(env,accession);if(!text){const response=await secFetch(documentUrl,env);text=await extractHtmlText(response);}
    if(!text)return error("SEC filing text could not be extracted.",422);
    if(text.length>=MAX_TEXT_CHARS)return error("The filing exceeds the current full-text extraction limit. No partial analysis was run; increase the extraction limit before retrying.",413);
    const filing={cik,accessionNumber:accession,form:row.form,filingDate:row.filingDate,reportDate:row.reportDate,documentUrl,company:String(body.company||""),ticker:String(body.ticker||"")};
