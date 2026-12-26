@@ -553,7 +553,9 @@ async function k10IndustryCompanies(env,sic,limit=100,offset=0){
  const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE "+where).bind(...(sic==="all"?[]:[sic])).first();
  const sql="SELECT c.cik,c.ticker,c.company_name,c.sic_code,c.industry,f.accession_number,f.form_type,f.filing_date,f.report_date,f.sec_document_url,f.retrieval_status,(SELECT a.analysis_id FROM analyses a WHERE a.source_type='sec' AND a.accession_number=f.accession_number ORDER BY a.created_at DESC LIMIT 1) AS analysis_id,(SELECT a.created_at FROM analyses a WHERE a.source_type='sec' AND a.accession_number=f.accession_number ORDER BY a.created_at DESC LIMIT 1) AS analyzed_at FROM companies c LEFT JOIN filings f ON f.accession_number=(SELECT f2.accession_number FROM filings f2 WHERE f2.cik=c.cik AND f2.form_type='10-K' ORDER BY COALESCE(f2.report_date,f2.filing_date) DESC LIMIT 1) WHERE "+(sic==="all"?"c.sic_code IS NOT NULL AND c.sic_code!='unknown'":"c.sic_code=?")+" ORDER BY c.company_name LIMIT ? OFFSET ?";
  const rows=await env.DB.prepare(sql).bind(...(sic==="all"?[limit,offset]:[sic,limit,offset])).all();
- return {companies:rows.results||[],count:Number(count?.n||0),limit,offset,sic};
+ const companies=rows.results||[],ids=companies.map(c=>c.analysis_id).filter(Boolean),byAnalysis={};
+ if(ids.length){const mods=await env.DB.prepare("SELECT analysis_id,module_id,evidence_status,findings_json FROM module_results WHERE analysis_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();for(const m of mods.results||[]){let findings=[];try{findings=JSON.parse(m.findings_json||"[]")}catch{};(byAnalysis[m.analysis_id]||(byAnalysis[m.analysis_id]=[])).push({id:m.module_id,evidence_status:m.evidence_status,findings_count:findings.length});}}
+ return {companies:companies.map(c=>({...c,modules:byAnalysis[c.analysis_id]||[]})),count:Number(count?.n||0),limit,offset,sic};
 }
 
 async function k10RetailBenchmark(env){
