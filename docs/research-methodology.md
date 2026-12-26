@@ -199,3 +199,14 @@ every annotation is assigned before adjudication to one of three splits: develop
 ## construct-validity warning
 
 the target variable is the presence and strength of disclosed textual evidence related to agility capabilities in a firm's annual report. it is not a direct observation of the firm's latent capability, realized response speed, or operating performance. reporting incentives, boilerplate, document length, industry-specific language, and selective disclosure can influence observed evidence. any eventual firm-year index must therefore specify its denominator, length normalization, aggregation rule, missingness treatment, and validation evidence before being interpreted as a capability measure.
+
+## technical ingestion pilot cohort
+
+the initial pipeline smoke cohort is a purposive cross-division sample of the latest indexed 2026 10-k for each selected sic division. the five filings are:
+- division a, cal-maine foods (calm), report date 2026-05-30, accession 0001562762-26-000080.
+- division d, deere & co (de), report date 2026-11-01, accession 0001104659-26-138268.
+- division e, national fuel gas (nfg), report date 2026-09-30, accession 0000070145-26-000042.
+- division f, applied industrial technologies (ait), report date 2026-06-30, accession 0000109563-26-000033.
+- division g, flanigan's enterprises (bdl), report date 2026-10-03, accession 0001174947-26-001052.
+
+this cohort tests sec retrieval, html extraction, paragraph-aware segmentation, evidence persistence, and dimension-level output across different filing contexts. it is not a representative industry sample, a model-validation set, or evidence that the five firms are more or less agile. results must be interpreted only as a technical pipeline pilot. all five filings have been placed in the persistent analysis queue.
