@@ -302,23 +302,48 @@ button:hover{background:#1b477d}button:active{transform:translateY(1px)}button:d
 pre{border:1px solid #e6ebf2;background:#f7f9fc;color:#34445c;line-height:1.6}
 .hidden{display:none}
 @media(max-width:760px){header{padding:32px 22px}main{margin:22px auto 50px;padding:0 14px}.panel{padding:19px;border-radius:13px}.controls{grid-template-columns:1fr;gap:12px}#search{width:100%}.year-options{grid-template-columns:repeat(2,minmax(0,1fr));max-height:260px}.filing{display:block;padding:15px 0}.actions{margin-top:12px}.metric{grid-template-columns:1fr 1fr}.metric span:last-child{grid-column:1/-1}}
+
+/* year selector: persistent, directly selectable checkbox grid */
+.year-filter{position:relative;display:block;overflow:visible}
+.year-filter-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;color:#25344c;font-size:14px}
+#yearSelectionCount{color:#64748b;font-size:12px;font-weight:500}
+.year-options{position:static!important;display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 10px;max-height:230px;overflow-y:auto;padding:10px!important;background:#fff;border:1px solid #e1e7ef;border-radius:9px;box-shadow:none!important}
+.year-options label{display:flex;align-items:center;gap:7px;padding:7px 6px;min-width:0;cursor:pointer;border-radius:6px;color:#40516a;font-size:13px}
+.year-options label:hover{background:#f2f6fb}
+.year-options input{flex:0 0 auto;width:16px!important;height:16px!important;min-height:16px!important;margin:0!important;accent-color:#245a9b}
+.year-options .year-all-option{grid-column:1/-1;margin-bottom:5px;padding-bottom:10px;border-bottom:1px solid #e8edf4;font-weight:650;color:#25344c}
+@media(max-width:760px){.year-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:420px){.year-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head><body><header><small>SEC EDGAR · RESEARCH WORKSPACE</small><h1>K10 Supply Chain &amp; Operations Intelligence</h1><div class="muted">Analyze SEC disclosures across six supply chain and operations domains.</div></header>
 <main><section class="panel"><h2>Find a company</h2><div class="controls"><div><label for="company">Ticker or company</label><input id="company" value="WMT" placeholder="e.g. WMT"></div><div><button id="search">Search filings</button></div></div><div id="yearFilter" class="year-filter"></div><div id="status" class="muted">Choose a report year or select All years, then search SEC filings.</div></section>
 <section id="results" class="panel hidden"><h2 id="companyTitle">Filings</h2><div id="filings"></div></section><section id="analysis" class="panel hidden"><div class="actions" style="justify-content:space-between"><h2>K10 analytical report</h2><button id="closeAnalysis">Close</button></div><div id="analysisMeta" class="muted"></div><div id="analysisOutput" class="report"></div></section><section id="reader" class="panel hidden"><div class="actions" style="justify-content:space-between"><h2 id="readerTitle">Filing text</h2><button id="closeReader">Close</button></div><pre id="text"></pre></section><p class="muted">Filing text is retrieved from SEC EDGAR only when you open a filing. Report documents are not saved by this application.</p></main>
 <script>
 const $=id=>document.getElementById(id);function status(message){$("status").textContent=message}
 let currentFilings=[];let selectedYears=new Set([String(new Date().getFullYear())]);
-function availableYears(){const last=new Date().getFullYear();return Array.from({length:last-1992},(_,i)=>String(last-i));}
-function renderYearFilter(keepOpen=false){
- const root=$("yearFilter");const wasOpen=keepOpen||Boolean(root.querySelector("details[open]"));root.replaceChildren();const years=availableYears();
- const title=document.createElement("label");title.textContent="Report year(s)";root.append(title);
- const details=document.createElement("details");details.open=wasOpen;const summary=document.createElement("summary");
- const selectedCount=selectedYears===null?"All years":selectedYears.size+" year(s)";
- summary.textContent=selectedCount+" selected";details.append(summary);
+function availableYears(){const last=new Date().getFullYear();return Array.from({length:last-1992+1},(_,i)=>String(last-i));}
+function renderYearFilter(){
+ const root=$("yearFilter");const years=availableYears();root.replaceChildren();
+ const heading=document.createElement("div");heading.className="year-filter-heading";
+ const title=document.createElement("strong");title.textContent="Report year(s)";
+ const count=document.createElement("span");count.id="yearSelectionCount";
+ heading.append(title,count);root.append(heading);
  const options=document.createElement("div");options.className="year-options";
- const addOption=(value,label,checked)=>{const wrap=document.createElement("label");const input=document.createElement("input");input.type="checkbox";input.value=value;input.checked=checked;input.addEventListener("change",()=>{if(value==="__all__"){selectedYears=input.checked?null:new Set();}else{if(selectedYears===null)selectedYears=new Set();if(input.checked)selectedYears.add(value);else selectedYears.delete(value);}renderYearFilter(true);});wrap.append(input,document.createTextNode(label));options.append(wrap);};
- addOption("__all__","All years",selectedYears===null);for(const year of years)addOption(year,year,selectedYears!==null&&selectedYears.has(year));
- details.append(options);root.append(details);
+ const updateCount=()=>{count.textContent=selectedYears===null?"All years selected":selectedYears.size+" year(s) selected";};
+ const updateChecks=()=>{for(const input of options.querySelectorAll('input[data-year]'))input.checked=selectedYears===null||selectedYears.has(input.value);allInput.checked=selectedYears===null;updateCount();};
+ const allWrap=document.createElement("label");allWrap.className="year-all-option";
+ const allInput=document.createElement("input");allInput.type="checkbox";allInput.checked=selectedYears===null;
+ allInput.addEventListener("change",()=>{selectedYears=allInput.checked?null:new Set();updateChecks();});
+ allWrap.append(allInput,document.createTextNode("All years"));options.append(allWrap);
+ for(const year of years){
+  const wrap=document.createElement("label");const input=document.createElement("input");input.type="checkbox";input.value=year;input.dataset.year="true";input.checked=selectedYears===null||selectedYears.has(year);
+  input.addEventListener("change",()=>{
+   if(selectedYears===null)selectedYears=new Set(years);
+   if(input.checked)selectedYears.add(year);else selectedYears.delete(year);
+   updateChecks();
+  });
+  wrap.append(input,document.createTextNode(year));options.append(wrap);
+ }
+ root.append(options);updateCount();
 }
 function renderFilings(){
  const root=$("filings");root.replaceChildren();let activeYear="";
