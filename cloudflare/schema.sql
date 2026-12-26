@@ -202,7 +202,7 @@ CREATE TABLE IF NOT EXISTS validation_runs (run_id TEXT PRIMARY KEY, model_versi
 CREATE TABLE IF NOT EXISTS validation_annotations (annotation_id TEXT PRIMARY KEY, accession_number TEXT, paragraph_id TEXT NOT NULL,
   sentence_id TEXT, dimension TEXT NOT NULL, label TEXT NOT NULL, annotator_id TEXT NOT NULL, rationale TEXT,
   paragraph_text TEXT,
-  sentence_text TEXT, sample_split TEXT NOT NULL DEFAULT 'unassigned', adjudicated INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  sentence_text TEXT, sample_split TEXT NOT NULL DEFAULT 'unassigned', sampling_seed TEXT, sampling_stratum TEXT NOT NULL DEFAULT 'manual', dictionary_version TEXT, sampling_design_json TEXT NOT NULL DEFAULT '{}', adjudicated INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_annotation_split ON validation_annotations(sample_split, adjudicated, dimension);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_annotation_unique_rater ON validation_annotations(accession_number, sentence_id, dimension, annotator_id, sample_split);
 CREATE TABLE IF NOT EXISTS evidence_embeddings (evidence_id TEXT PRIMARY KEY REFERENCES evidence_passages(evidence_id) ON DELETE CASCADE, embedding_model TEXT NOT NULL, dimensions INTEGER NOT NULL, vector_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);

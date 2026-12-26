@@ -14,6 +14,7 @@ const migration5 = read("cloudflare/migrations/0005_sentence_text.sql");
 const migration6 = read("cloudflare/migrations/0006_blinded_validation_predictions.sql");
 const migration7 = read("cloudflare/migrations/0007_validation_sample_splits.sql");
 const migration8 = read("cloudflare/migrations/0008_unique_annotation_raters.sql");
+const migration9 = read("cloudflare/migrations/0009_annotation_sampling_provenance.sql");
 
 const failures = [];
 const check = (condition, message) => {
@@ -140,6 +141,7 @@ check(schema.includes("sample_split TEXT NOT NULL DEFAULT 'unassigned'") && migr
 check(worker.includes("sample_split='holdout'") && worker.includes("sample_split=?"), "model validation must be holdout-only and dictionary evaluation split-aware");
 check(worker.includes("adjudication requires at least two independent pre-adjudication annotators"), "gold adjudication must require independent annotations first");
 check(schema.includes("idx_annotation_unique_rater") && migration8.includes("CREATE UNIQUE INDEX IF NOT EXISTS idx_annotation_unique_rater") && worker.includes("all filings from the same company must remain in one sample split"), "validation must prevent rater duplicates and company-level split leakage");
+check(schema.includes("sampling_design_json TEXT NOT NULL DEFAULT") && migration9.includes("ALTER TABLE validation_annotations ADD COLUMN sampling_seed"), "annotations must retain reproducible sampling provenance");
 if (failures.length) {
   console.error("k10 validation failed:");
   for (const failure of failures) console.error(`- ${failure}`);
