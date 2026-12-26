@@ -463,18 +463,21 @@ async function k10PersistSecAnalysis(env,filing,analysis){
 
 // SEC-derived industry universe. The directory is seeded from the SEC company-ticker
 // index; SIC and latest annual-filing metadata are enriched in bounded cron batches.
+const SIC_DIVISIONS=[
+ {code:"A",name:"agriculture, forestry & fishing",min:100,max:999},
+ {code:"B",name:"mining",min:1000,max:1499},
+ {code:"C",name:"construction",min:1500,max:1799},
+ {code:"D",name:"manufacturing",min:2000,max:3999},
+ {code:"E",name:"transportation, communications & utilities",min:4000,max:4999},
+ {code:"F",name:"wholesale trade",min:5000,max:5199},
+ {code:"G",name:"retail trade",min:5200,max:5999},
+ {code:"H",name:"finance, insurance & real estate",min:6000,max:6799},
+ {code:"I",name:"services",min:7000,max:8999},
+ {code:"J",name:"public administration",min:9100,max:9729}
+];
 function k10SicDivision(sic){
- const n=Number(sic);if(!Number.isFinite(n))return "unclassified";
- if(n<1000)return "agriculture, forestry & fishing";
- if(n<1500)return "mining";
- if(n<1800)return "construction";
- if(n<4000)return "manufacturing";
- if(n<5000)return "transportation, communications & utilities";
- if(n<5200)return "wholesale trade";
- if(n<6000)return "retail trade";
- if(n<6800)return "finance, insurance & real estate";
- if(n<9000)return "services";
- return "public administration & other";
+ const n=Number(sic);if(!Number.isFinite(n))return null;
+ return SIC_DIVISIONS.find(d=>n>=d.min&&n<=d.max)||null;
 }
 async function k10SyncIndustryUniverse(env){
  if(!env.DB)throw Object.assign(new Error("d1 is not configured."),{status:503});
@@ -495,12 +498,14 @@ async function k10EnrichIndustryBatch(env,limit=30){
   try{
    const sub=await cachedSecJson(SEC_DATA+"/submissions/CIK"+company.cik+".json",env,86400);
    const sic=String(sub.sic||"").trim(),description=String(sub.sicDescription||"").trim();
-   const industry=sic?description||k10SicDivision(sic):"unclassified";
+   const division=sic?k10SicDivision(sic):null;
+   const industry=sic?description||"unclassified":"unclassified";
    const now=new Date().toISOString();
-   const statements=[env.DB.prepare("UPDATE companies SET sic_code=?,industry=?,updated_at=? WHERE cik=?").bind(sic||"unknown",industry,now,company.cik)];
+   const statements=[env.DB.prepare("UPDATE companies SET sic_code=?,industry=?,sic_division=?,updated_at=? WHERE cik=?").bind(sic||"unknown",industry,division?.code||null,now,company.cik)];
    if(sic){
-    const industryId="sic-"+sic;
-    statements.push(env.DB.prepare("INSERT OR IGNORE INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?)").bind(industryId,industry,"sec_sic",sic,sic.slice(0,2)));
+    const industryId="sic-"+sic,divisionId="sic-division-"+division?.code;
+    if(division)statements.push(env.DB.prepare("INSERT OR IGNORE INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?)").bind(divisionId,division.name,"sec_sic_division",division.code,null));
+    statements.push(env.DB.prepare("INSERT OR IGNORE INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?)").bind(industryId,industry,"sec_sic",sic,division?.code||null));
     statements.push(env.DB.prepare("INSERT OR IGNORE INTO company_industries (cik,industry_id,assignment_source,effective_from) VALUES (?,?,?,?)").bind(company.cik,industryId,"sec_submissions_sic",now.slice(0,10)));
    }
    const latest=filingRecords(sub).filter(f=>f.form==="10-K").sort((a,b)=>String(b.filingDate||"").localeCompare(String(a.filingDate||"")))[0];
@@ -510,7 +515,7 @@ async function k10EnrichIndustryBatch(env,limit=30){
     statements.push(env.DB.prepare("INSERT INTO filings (accession_number,cik,form_type,filing_date,report_date,primary_document,sec_document_url,retrieval_status,updated_at) VALUES (?,?,?,?,?,?,?,'metadata_only',?) ON CONFLICT(accession_number) DO UPDATE SET primary_document=excluded.primary_document,sec_document_url=excluded.sec_document_url,updated_at=excluded.updated_at").bind(accession,company.cik,latest.form,latest.filingDate||now.slice(0,10),latest.reportDate||null,doc,url,now));
    }
    await env.DB.batch(statements);
-   return {cik:company.cik,status:sic?"classified":"no_sic",sic,industry};
+   return {cik:company.cik,status:sic?"classified":"no_sic",sic,industry,division:division?.code||null};
   }catch(error){return {cik:company.cik,status:"error",error:error.message||"sec lookup failed"};}
  });
  const pending=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
@@ -518,7 +523,7 @@ async function k10EnrichIndustryBatch(env,limit=30){
 }
 function k10ParseCsv(text){
  const rows=[];let row=[],field="",quoted=false;
- for(let i=0;i<text.length;i++){const ch=text[i],next=text[i+1];if(quoted){if(ch==='"'&&next==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}else if(ch==='"')quoted=true;else if(ch===","){row.push(field.trim());field=""}else if(ch==="\\n"||ch==="\\r"){if(ch==="\\r"&&next==="\\n")i++;row.push(field.trim());field="";if(row.some(v=>v!==""))rows.push(row);row=[]}else field+=ch}
+ for(let i=0;i<text.length;i++){const ch=text[i],next=text[i+1];if(quoted){if(ch==='"'&&next==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}else if(ch==='"')quoted=true;else if(ch===","){row.push(field.trim());field=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&next==="\n")i++;row.push(field.trim());field="";if(row.some(v=>v!==""))rows.push(row);row=[]}else field+=ch}
  row.push(field.trim());if(row.some(v=>v!==""))rows.push(row);
  if(!rows.length)return [];
  const headers=rows.shift().map(v=>v.toLowerCase().replace(/[^a-z0-9]+/g,"_"));
@@ -557,22 +562,27 @@ async function k10ImportGicsAssignments(request,env){
  return {rows:rows.length,assigned,unmatched,invalid,source:"user-provided gics mapping csv",note:"gics company classifications must come from an authorized, current source. this import does not infer gics from sic."};
 }
 async function k10IndustryOverview(env){
- if(!env.DB)return {industries:[],total_companies:0,classified:0,pending:0};
- const [totals,industries]=await Promise.all([
+ if(!env.DB)return {industries:[],divisions:SIC_DIVISIONS,total_companies:0,classified:0,pending:0,gics:{sectors:11,industry_groups:25,industries:74,sub_industries:163}};
+ const [totals,industries,divisions,gics]=await Promise.all([
   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN sic_code IS NOT NULL AND sic_code!='unknown' THEN 1 ELSE 0 END) AS classified,SUM(CASE WHEN sic_code IS NULL OR sic_code='' THEN 1 ELSE 0 END) AS pending FROM companies WHERE ticker IS NOT NULL").first(),
-  env.DB.prepare("SELECT sic_code,industry,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code,industry ORDER BY companies DESC,industry LIMIT 500").all()
+  env.DB.prepare("SELECT sic_code,industry,sic_division,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code,industry,sic_division ORDER BY companies DESC,industry LIMIT 500").all(),
+  env.DB.prepare("SELECT sic_division,COUNT(*) AS companies FROM companies WHERE sic_division IS NOT NULL GROUP BY sic_division").all(),
+  env.DB.prepare("SELECT classification_code FROM industry_groups WHERE classification_system='gics_sub_industry'").all()
  ]);
- return {total_companies:Number(totals?.total||0),classified:Number(totals?.classified||0),pending:Number(totals?.pending||0),industries:industries.results||[],source:"sec submissions api · sic classification",refreshed_at:new Date().toISOString()};
+ const divisionCounts=Object.fromEntries((divisions.results||[]).map(x=>[x.sic_division,Number(x.companies||0)]));
+ return {total_companies:Number(totals?.total||0),classified:Number(totals?.classified||0),pending:Number(totals?.pending||0),industries:industries.results||[],divisions:SIC_DIVISIONS.map(d=>({...d,companies:divisionCounts[d.code]||0})),gics:{sectors:11,industry_groups:25,industries:74,sub_industries:163,imported_sub_industries:(gics.results||[]).length},gics_source:"msci / s&p dow jones indices · official gics methodology",sic_source:"u.s. securities and exchange commission · sic code list",refreshed_at:new Date().toISOString()};
 }
 async function k10IndustryCompanies(env,sic,limit=100,offset=0){
  if(!env.DB)return {companies:[],count:0};
- const where=sic==="all"?"sic_code IS NOT NULL AND sic_code!='unknown'":"sic_code=?";
- const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE "+where).bind(...(sic==="all"?[]:[sic])).first();
- const sql="SELECT c.cik,c.ticker,c.company_name,c.sic_code,c.industry,f.accession_number,f.form_type,f.filing_date,f.report_date,f.sec_document_url,f.retrieval_status,(SELECT a.analysis_id FROM analyses a WHERE a.source_type='sec' AND a.accession_number=f.accession_number ORDER BY a.created_at DESC LIMIT 1) AS analysis_id,(SELECT a.created_at FROM analyses a WHERE a.source_type='sec' AND a.accession_number=f.accession_number ORDER BY a.created_at DESC LIMIT 1) AS analyzed_at FROM companies c LEFT JOIN filings f ON f.accession_number=(SELECT f2.accession_number FROM filings f2 WHERE f2.cik=c.cik AND f2.form_type='10-K' ORDER BY COALESCE(f2.report_date,f2.filing_date) DESC LIMIT 1) WHERE "+(sic==="all"?"c.sic_code IS NOT NULL AND c.sic_code!='unknown'":"c.sic_code=?")+" ORDER BY c.company_name LIMIT ? OFFSET ?";
- const rows=await env.DB.prepare(sql).bind(...(sic==="all"?[limit,offset]:[sic,limit,offset])).all();
+ const division=sic.startsWith("division:")?sic.slice(9):null;
+ const where=sic==="all"?"sic_code IS NOT NULL AND sic_code!='unknown'":division?"sic_division=?":"sic_code=?";
+ const filter=division||sic;
+ const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE "+where).bind(...(sic==="all"?[]:[filter])).first();
+ const sql="SELECT c.cik,c.ticker,c.company_name,c.sic_code,c.sic_division,c.industry,f.accession_number,f.form_type,f.filing_date,f.report_date,f.sec_document_url,f.retrieval_status,(SELECT a.analysis_id FROM analyses a WHERE a.source_type='sec' AND a.accession_number=f.accession_number ORDER BY a.created_at DESC LIMIT 1) AS analysis_id,(SELECT a.created_at FROM analyses a WHERE a.source_type='sec' AND a.accession_number=f.accession_number ORDER BY a.created_at DESC LIMIT 1) AS analyzed_at FROM companies c LEFT JOIN filings f ON f.accession_number=(SELECT f2.accession_number FROM filings f2 WHERE f2.cik=c.cik AND f2.form_type='10-K' ORDER BY COALESCE(f2.report_date,f2.filing_date) DESC LIMIT 1) WHERE "+(sic==="all"?"c.sic_code IS NOT NULL AND c.sic_code!='unknown'":division?"c.sic_division=?":"c.sic_code=?")+" ORDER BY c.company_name LIMIT ? OFFSET ?";
+ const rows=await env.DB.prepare(sql).bind(...(sic==="all"?[limit,offset]:[filter,limit,offset])).all();
  const companies=rows.results||[],ids=companies.map(c=>c.analysis_id).filter(Boolean),byAnalysis={};
  if(ids.length){const mods=await env.DB.prepare("SELECT analysis_id,module_id,evidence_status,findings_json FROM module_results WHERE analysis_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();for(const m of mods.results||[]){let findings=[];try{findings=JSON.parse(m.findings_json||"[]")}catch{};(byAnalysis[m.analysis_id]||(byAnalysis[m.analysis_id]=[])).push({id:m.module_id,evidence_status:m.evidence_status,findings_count:findings.length});}}
- return {companies:companies.map(c=>({...c,modules:byAnalysis[c.analysis_id]||[]})),count:Number(count?.n||0),limit,offset,sic};
+ return {companies:companies.map(c=>({...c,modules:byAnalysis[c.analysis_id]||[]})),count:Number(count?.n||0),limit,offset,sic,division};
 }
 
 async function k10StoredFilingText(env,accession){
