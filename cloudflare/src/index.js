@@ -550,22 +550,41 @@ async function k10EnrichIndustryBatch(env,limit=30){
  const pending=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
  return {processed:outcomes.length,classified:outcomes.filter(x=>x.status==="classified").length,errors:outcomes.filter(x=>x.status==="error").length,pending:Number(pending?.n||0),outcomes};
 }
-async function k10GicsOverview(env){
- const [total,assigned]=await Promise.all([
-  env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL").first(),
-  env.DB.prepare("SELECT COUNT(DISTINCT cik) AS n FROM company_industries ci JOIN industry_groups ig ON ig.industry_id=ci.industry_id WHERE ig.classification_system LIKE 'gics%'").first()
+async function k10GicsTree(env){
+ if(!env.DB)return {nodes:[],levels:[],metadata:null};
+ const [nodes,meta]=await Promise.all([
+  env.DB.prepare("SELECT industry_id,industry_name,classification_system,classification_code,parent_code FROM industry_groups WHERE classification_system LIKE 'gics%' ORDER BY LENGTH(classification_code),classification_code").all(),
+  env.DB.prepare("SELECT classification_version,source,expected_node_count,loaded_node_count,imported_at FROM industry_taxonomy_metadata WHERE classification_system='gics'").first()
  ]);
- return {taxonomy:"gics",levels:[{level:"sector",count:11},{level:"industry_group",count:25},{level:"industry",count:74},{level:"sub_industry",count:163}],sectors:GICS_SECTORS.map(([code,name])=>({code,name})),companies:Number(total?.n||0),assigned:Number(assigned?.n||0),unassigned:Math.max(0,Number(total?.n||0)-Number(assigned?.n||0)),source:"msci and s&p dow jones indices · gics",note:"gics is proprietary. the dashboard stores the 11 sector labels and supports deeper licensed taxonomy imports; it does not reproduce the full 25/74/163 classification tree or infer company assignments from sic."};
+ const rows=nodes.results||[];
+ const levels=[{level:"sector",count:rows.filter(x=>x.classification_system==="gics_sector").length},{level:"industry_group",count:rows.filter(x=>x.classification_system==="gics_industry_group").length},{level:"industry",count:rows.filter(x=>x.classification_system==="gics_industry").length},{level:"sub_industry",count:rows.filter(x=>x.classification_system==="gics_sub_industry").length}];
+ return {nodes:rows,levels,metadata:meta||null,total:rows.length};
+}
+async function k10GicsOverview(env){
+ if(!env.DB)return {taxonomy:"gics",levels:[],sectors:[],companies:0,assigned:0,unassigned:0,taxonomy_loaded:false};
+ const [total,assigned,tree]=await Promise.all([
+  env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL").first(),
+  env.DB.prepare("SELECT COUNT(DISTINCT cik) AS n FROM company_industries ci JOIN industry_groups ig ON ig.industry_id=ci.industry_id WHERE ig.classification_system LIKE 'gics%'").first(),
+  k10GicsTree(env)
+ ]);
+ const sectors=tree.nodes.filter(x=>x.classification_system==="gics_sector").map(x=>({code:x.classification_code,name:x.industry_name}));
+ return {taxonomy:"gics",levels:tree.levels,sectors,companies:Number(total?.n||0),assigned:Number(assigned?.n||0),unassigned:Math.max(0,Number(total?.n||0)-Number(assigned?.n||0)),taxonomy_loaded:tree.total===273,taxonomy_total:tree.total,metadata:tree.metadata,source:"2023 third-party reference reproduction; verify against licensed current MSCI/S&P GICS data before formal research use",note:"GICS is proprietary. The stored 2023 reference hierarchy is for navigation and research prototyping; company assignments are not inferred from SIC and require an authorized classification source."};
 }
 async function k10IndustryOverview(env){
  if(!env.DB)return {industries:[],total_companies:0,classified:0,pending:0,divisions:[]};
+ let catalogCount=await env.DB.prepare("SELECT COUNT(*) AS n FROM industry_groups WHERE classification_system='sec_sic'").first().then(x=>Number(x?.n||0));
+ let catalogSync=null;
+ if(catalogCount===0){
+  try{catalogSync=await k10SyncSicCatalog(env);catalogCount=catalogSync.sic_code_count;}
+  catch(error){catalogSync={error:error.message||"SEC SIC catalog import failed"};}
+ }
  const [totals,industries,allSic]=await Promise.all([
   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN sic_code IS NOT NULL AND sic_code!='unknown' THEN 1 ELSE 0 END) AS classified,SUM(CASE WHEN sic_code IS NULL OR sic_code='' THEN 1 ELSE 0 END) AS pending FROM companies WHERE ticker IS NOT NULL").first(),
   env.DB.prepare("SELECT sic_code,industry,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code,industry ORDER BY companies DESC,industry LIMIT 600").all(),
   env.DB.prepare("SELECT sic_code,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code").all()
  ]);
  const divisionCounts={};for(const row of allSic.results||[]){const code=k10SicDivision(row.sic_code);if(code)divisionCounts[code]=(divisionCounts[code]||0)+Number(row.companies||0);}
- return {total_companies:Number(totals?.total||0),classified:Number(totals?.classified||0),pending:Number(totals?.pending||0),industries:industries.results||[],divisions:SIC_DIVISIONS.map(([code,name])=>({code,name,companies:divisionCounts[code]||0})),sic_catalog:await env.DB.prepare("SELECT COUNT(*) AS n FROM industry_groups WHERE classification_system='sec_sic'").first().then(x=>Number(x?.n||0)),source:"sec submissions api · sec standard industrial classification",refreshed_at:new Date().toISOString()};
+ return {total_companies:Number(totals?.total||0),classified:Number(totals?.classified||0),pending:Number(totals?.pending||0),industries:industries.results||[],divisions:SIC_DIVISIONS.map(([code,name])=>({code,name,companies:divisionCounts[code]||0})),sic_catalog:catalogCount,sic_catalog_expected:444,sic_catalog_complete:catalogCount===444,catalog_sync:catalogSync,source:"sec submissions api · sec standard industrial classification",refreshed_at:new Date().toISOString()};
 }
 async function k10IndustryCompanies(env,sic,limit=100,offset=0){
  if(!env.DB)return {companies:[],count:0};
@@ -622,6 +641,7 @@ async function route(request, env) {
   if(request.method==="POST"&&url.pathname==="/api/industry/universe/sync")return json(await k10SyncIndustryUniverse(env));
   if(request.method==="POST"&&url.pathname==="/api/industry/sic-catalog/sync")return json(await k10SyncSicCatalog(env));
   if(request.method==="GET"&&url.pathname==="/api/industry/gics")return json(await k10GicsOverview(env));
+  if(request.method==="GET"&&url.pathname==="/api/industry/gics/tree")return json(await k10GicsTree(env));
   if(request.method==="POST"&&url.pathname==="/api/industry/enrich"){const limit=Math.min(50,Math.max(1,Number(url.searchParams.get("limit")||30)));return json(await k10EnrichIndustryBatch(env,limit));}
   if(request.method==="GET"&&url.pathname==="/api/industries")return json(await k10IndustryOverview(env));
   if(request.method==="GET"&&url.pathname==="/api/industry/companies"){const sic=url.searchParams.get("sic")||"all",limit=Math.min(200,Math.max(1,Number(url.searchParams.get("limit")||100))),offset=Math.max(0,Number(url.searchParams.get("offset")||0));return json(await k10IndustryCompanies(env,sic,limit,offset));}
