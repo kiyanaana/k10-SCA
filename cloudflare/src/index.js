@@ -495,7 +495,8 @@ async function k10SyncSicCatalog(env){
   const cells=[...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>k10PlainText(m[1]));
   if(cells.length<3)continue;
   const code=cells[0].trim(),name=cells[2].trim(),division=k10SicDivision(code);
-  if(/^\d{3,4}$/.test(code)&&name&&division)items.push({code,name,division});
+  // SEC SIC 9995 (non-operating establishments) is a valid code outside divisions A–J.
+  if(/^\d{3,4}$/.test(code)&&name)items.push({code,name,division});
  }
  const uniqueItems=[...new Map(items.map(item=>[item.code,item])).values()];
  if(uniqueItems.length!==444)throw Object.assign(new Error("SEC SIC catalog validation failed: expected 444 unique codes but parsed "+uniqueItems.length+"; no catalog records were changed."),{status:502});
