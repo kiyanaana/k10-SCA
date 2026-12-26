@@ -760,7 +760,7 @@ export default {
       const catalogResult = catalogCount !== 444 ? await k10SyncSicCatalog(env) : null;
       const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
       const pendingCount = Number(pending?.n || 0);
-      const enrichment = pendingCount ? await k10EnrichIndustryBatch(env, 50) : { processed: 0, pending: 0, complete: true };
+      const enrichment = pendingCount ? await k10EnrichIndustryBatch(env, 100) : { processed: 0, pending: 0, complete: true };
       const details = { cron: controller.cron || null, universe_sync: universeSync, catalog_count: catalogResult?.sic_code_count ?? catalogCount, enrichment };
       await env.DB.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","scheduled_industry_refresh","industry_universe","sec_ticker_directory",JSON.stringify(details),new Date().toISOString()).run();
     })().catch(async (err) => {
