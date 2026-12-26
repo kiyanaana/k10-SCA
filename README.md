@@ -17,11 +17,13 @@ k10 is an ERP-style research and intelligence workspace built around SEC EDGAR c
 5. operational performance
 6. supply chain agility and adaptability
 
-## current branch preview
+## live workspace
 
-The ERP-style interface is served from `cloudflare/public/workspace.html`. The existing Worker API supports SEC company lookup, filing metadata, filing text retrieval, full-text analysis, and a live analytical-framework endpoint. The new upload endpoint accepts HTML, HTM, and TXT reports for six-module analysis.
+**open k10:** https://k10-edgar.k10edgar.workers.dev/
 
-SEC analyses, normalized module results, and traceable evidence passages are wired for persistence in the existing D1 database. The workspace retrieves saved SEC analysis history from D1. User-uploaded reports are processed in request memory and remain in browser-local storage only; their source files are not uploaded to D1 or the repository. The branch has passed JavaScript syntax checks but has not been deployed or browser-tested.
+The production Worker now serves the ERP workspace from the deployed `erp-platform` implementation. It retains the existing dashboard authentication and SEC contact configuration. The deployed version includes the company directory, filing library, six analytical modules, report upload and comparison, methodology and evidence views, and saved analysis history.
+
+SEC analyses, normalized module results, and traceable evidence passages are stored in the existing D1 database. User-uploaded reports are processed in request memory; their source files are not retained centrally, and their analysis records remain in browser-local storage. The Worker deployment and its D1/AI bindings were confirmed through the Cloudflare API. The interactive browser workflow has not been independently exercised from this environment.
 
 ## scientific governance
 
@@ -48,4 +50,4 @@ The SEC is the primary external source:
 - https://data.sec.gov/submissions/
 - https://www.sec.gov/Archives/edgar/data/
 
-The production configuration is `wrangler.jsonc`. The isolated staging configuration is `wrangler.staging.jsonc`; it uses a separate Worker name and the existing D1 database, without copying production schedules. Before staging deployment, set `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD`, and `SEC_USER_AGENT` as staging-only secrets. Use `npx wrangler deploy --config wrangler.staging.jsonc`. Do not deploy with the production configuration as part of staging validation. Deployment is intentionally pending because account billing permissions do not allow verification that the account is on a no-charge Workers plan.
+The production configuration is `wrangler.jsonc`. The deployed Worker uses the existing account configuration and existing secrets; no new subscription, payment method, R2 bucket, or identity verification was activated. The account's billing usage is not visible through the connected API, so this deployment does not certify that future usage beyond the existing plan's included quota is free.
