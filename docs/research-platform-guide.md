@@ -59,3 +59,9 @@ sec sic enrichment is now tracked in a persistent per-company queue. scheduled b
 ## production observability
 
 production Worker logs are enabled at 100% head sampling for operational events, with traces enabled at 1% sampling to keep routine tracing overhead bounded. use structured event records and error severity for diagnosis; never log credentials, authorization headers, or filing text contents.
+
+## scheduled processing cadence
+
+- the analysis queue is checked every five minutes and atomically claims at most one full-filing job per scheduled invocation. concurrent invocations cannot claim the same job.
+- the sec company universe and official sic enrichment are refreshed on the separate fifteen-minute schedule. sic enrichment is bounded to 20 lookups per run with four concurrent sec requests and persistent retry state.
+- the cron pipeline writes distinct audit events for analysis processing and industry refresh. paused pilot jobs are resumed only after a validated analysis-engine release.

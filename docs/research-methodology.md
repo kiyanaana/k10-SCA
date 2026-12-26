@@ -155,16 +155,19 @@ the platform can register benchmark protocols and persist robustness/sensitivity
 
 ## current database snapshot
 
-the production database was checked on 2026-12-26:
+the production database was checked on 2026-12-26 at approximately 19:30 utc:
 - 7,940 companies in the sec company universe;
-- 7,940 companies; 682 have an SEC SIC assignment, 17 are explicitly marked as no SIC, and 7,241 remain not yet enriched; 658 indexed 10-k/10-k/a filing metadata records; five cross-division technical pilot jobs queued;
-- 0 completed sec analyses;
-- 0 persisted evidence passages;
+- 955 companies have an sec sic assignment;
+- 67 companies are explicitly marked as reporting no sic in their submissions;
+- 6,918 companies remain not yet enriched;
+- 908 indexed 10-k/10-k/a filing metadata records;
+- five cross-division technical pilot jobs are queued for pipeline testing;
+- 0 completed sec analyses and 0 persisted evidence passages at the time of this snapshot;
 - 0 archived filing-text chunks;
-- 5 draft dictionary versions;
-- 1 methodology framework version.
+- 5 draft dictionary versions and 1 methodology framework version.
 
-these counts are a dated snapshot, not a permanent system guarantee. the first completed filing analyses will populate the text archive, model registry, evidence corpus, semantic index, and agility laboratory.
+these are dated operational counts, not a permanent system guarantee. the five pilot filings are technical smoke tests, not a representative sample or a model-validation set. the analysis queue is now scheduled independently every five minutes; sic enrichment remains on its separate fifteen-minute schedule. counts should be refreshed after the pilot completes.
+
 
 ## blinded sentence-level model validation
 
