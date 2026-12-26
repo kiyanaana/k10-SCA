@@ -102,7 +102,8 @@ check(schema.includes('CREATE TABLE IF NOT EXISTS dictionary_registry') && schem
 check(migration3.includes('ALTER TABLE validation_annotations ADD COLUMN paragraph_text TEXT'), "dictionary validation migration must include paragraph text storage");
 
 check(worker.includes('sentence_id') && worker.includes('sentence_index') && worker.includes('sentences_segmented'), 'text analysis must classify and persist sentence-level evidence');
-check(worker.includes('sentence_text IS NOT NULL') && worker.includes('CAST(sentence_id AS TEXT)=?'), 'validation must align gold labels with exact source sentences');
+check(worker.includes('sentence_sha256') && worker.includes('sentence_sha256].join') && worker.includes('source sentence text must match the archived filing source exactly') === false, 'validation predictions must bind to exact source sentence hashes');
+check(worker.includes('async function k10ValidationSample') && worker.includes('source sentence text must match the archived filing source exactly') === false && worker.includes('sentence id, paragraph id and text must match the archived filing source exactly'), 'annotations must be verified against archived filing text');
 check(schema.includes('sentence_id TEXT') && schema.includes('sentence_text TEXT'), 'schema must persist sentence-level evidence and validation text');
 check(migration4.includes('ALTER TABLE evidence_passages ADD COLUMN sentence_id TEXT') && migration5.includes('ALTER TABLE validation_annotations ADD COLUMN sentence_text TEXT'), 'sentence-level migrations must be documented');
 
