@@ -166,7 +166,8 @@ async function k10AIJson(env,messages,maxTokens=2400){
  let firstError;
  for(let attempt=0;attempt<2;attempt++){
   try{
-   const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages,max_tokens:attempt===0?maxTokens:Math.min(3600,maxTokens+900),temperature:0,response_format:{type:"json_object"}});
+   const retryMessages=attempt===0?messages:messages.map((message,index)=>index===0&&message.role==="system"?{...message,content:message.content+" STRICT JSON RETRY: output one complete valid JSON object, include every required field, use double-quoted keys and strings, and do not add markdown or commentary."}:message);
+   const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:retryMessages,max_tokens:attempt===0?maxTokens:Math.min(3600,maxTokens+900),temperature:0,response_format:{type:"json_object"}});
    const parsed=k10ParseJson(k10ReadAIContent(result));
    if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("AI response was not a JSON object.");
    return parsed;
@@ -194,7 +195,7 @@ function k10BuildChunkEvidence(parsed,chunk,requestedModules){
    if(!k10NormalizeText(unit.text).includes(k10NormalizeText(quote)))continue;
    evidence.push({evidence_id:chunk.id+"-"+mod.id+"-"+String(i+1),chunk_id:chunk.id,paragraph_id:pid,source_section:unit.section,quote,topic:String(candidate.topic||"Relevant disclosure").slice(0,180),rationale:String(candidate.rationale||"").slice(0,500),evidence_type:["explicit","inference"].includes(String(candidate.evidence_type))?candidate.evidence_type:"explicit",dimension:String(candidate.dimension||"").slice(0,80),tone:["positive","negative","neutral","mixed","not_applicable"].includes(String(candidate.tone))?candidate.tone:"not_applicable",uncertainty:["low","medium","high","not_applicable"].includes(String(candidate.uncertainty))?candidate.uncertainty:"not_applicable",confidence:k10Confidence(candidate.confidence)});
   }
-  const relevant=Boolean(item.relevant)||evidence.length>0;
+  const relevant=(item.relevant===true||String(item.relevant).toLowerCase()==="true")||evidence.length>0;
   const count=Math.max(evidence.length,Math.min(chunk.units.length,Number(item.relevant_paragraph_count)||0));
   return {module_id:mod.id,relevant,relevant_paragraph_count:count,evidence};
  });
