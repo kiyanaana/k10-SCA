@@ -309,13 +309,14 @@ pre{border:1px solid #e6ebf2;background:#f7f9fc;color:#34445c;line-height:1.6}
 const $=id=>document.getElementById(id);function status(message){$("status").textContent=message}
 let currentFilings=[];let selectedYears=new Set([String(new Date().getFullYear())]);
 function availableYears(){const last=new Date().getFullYear();return Array.from({length:last-1992},(_,i)=>String(last-i));}
-function renderYearFilter(){
- const root=$("yearFilter");root.replaceChildren();const years=availableYears();
+function renderYearFilter(keepOpen=false){
+ const root=$("yearFilter");const wasOpen=keepOpen||Boolean(root.querySelector("details[open]"));root.replaceChildren();const years=availableYears();
  const title=document.createElement("label");title.textContent="Report year(s)";root.append(title);
- const details=document.createElement("details");const summary=document.createElement("summary");
- summary.textContent=selectedYears===null?"All years selected":selectedYears.size+" year(s) selected";details.append(summary);
+ const details=document.createElement("details");details.open=wasOpen;const summary=document.createElement("summary");
+ const selectedCount=selectedYears===null?"All years":selectedYears.size+" year(s)";
+ summary.textContent=selectedCount+" selected";details.append(summary);
  const options=document.createElement("div");options.className="year-options";
- const addOption=(value,label,checked)=>{const wrap=document.createElement("label");const input=document.createElement("input");input.type="checkbox";input.value=value;input.checked=checked;input.addEventListener("change",()=>{if(value==="__all__"){selectedYears=null;}else{if(selectedYears===null)selectedYears=new Set();if(input.checked)selectedYears.add(value);else selectedYears.delete(value);if(selectedYears.size===0)selectedYears=null;}renderYearFilter();});wrap.append(input,document.createTextNode(label));options.append(wrap);};
+ const addOption=(value,label,checked)=>{const wrap=document.createElement("label");const input=document.createElement("input");input.type="checkbox";input.value=value;input.checked=checked;input.addEventListener("change",()=>{if(value==="__all__"){selectedYears=input.checked?null:new Set();}else{if(selectedYears===null)selectedYears=new Set();if(input.checked)selectedYears.add(value);else selectedYears.delete(value);}renderYearFilter(true);});wrap.append(input,document.createTextNode(label));options.append(wrap);};
  addOption("__all__","All years",selectedYears===null);for(const year of years)addOption(year,year,selectedYears!==null&&selectedYears.has(year));
  details.append(options);root.append(details);
 }
@@ -327,7 +328,7 @@ function renderFilings(){
  $("companyTitle").textContent=$("companyTitle").dataset.company+" · "+currentFilings.length+" filings";
 }
 renderYearFilter();
-$("search").addEventListener("click",async()=>{const query=$("company").value.trim();if(!query){status("Enter a ticker or company name.");return}$("search").disabled=true;status("Searching SEC submissions…");$("results").classList.add("hidden");try{const params=new URLSearchParams({query,limit:"200"});if(selectedYears!==null)params.set("years",[...selectedYears].sort().join(","));const response=await fetch("/api/filings?"+params);const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||"Request failed");currentFilings=data.filings||[];$("companyTitle").dataset.company=data.company.name+" ("+data.company.ticker+")";renderFilings();$("results").classList.remove("hidden");status("Returned "+data.count+" filing(s) for "+(selectedYears===null?"all years":[...selectedYears].sort().join(", "))+".")}catch(e){status("Error: "+e.message)}finally{$("search").disabled=false}});
+$("search").addEventListener("click",async()=>{const query=$("company").value.trim();if(!query){status("Enter a ticker or company name.");return}if(selectedYears!==null&&selectedYears.size===0){status("Select at least one report year, or choose All years.");return;}$("search").disabled=true;status("Searching SEC submissions…");$("results").classList.add("hidden");try{const params=new URLSearchParams({query,limit:"200"});if(selectedYears!==null)params.set("years",[...selectedYears].sort().join(","));const response=await fetch("/api/filings?"+params);const data=await response.json();if(!response.ok)throw new Error(data.detail?.message||data.detail||"Request failed");currentFilings=data.filings||[];$("companyTitle").dataset.company=data.company.name+" ("+data.company.ticker+")";renderFilings();$("results").classList.remove("hidden");status("Returned "+data.count+" filing(s) for "+(selectedYears===null?"all years":[...selectedYears].sort().join(", "))+".")}catch(e){status("Error: "+e.message)}finally{$("search").disabled=false}});
 
 
 function renderAnalysis(data){
