@@ -6,6 +6,8 @@ const staging = JSON.parse(read("wrangler.staging.jsonc"));
 const schema = read("cloudflare/schema.sql");
 const html = read("cloudflare/public/workspace.html");
 const worker = read("cloudflare/src/index.js");
+const research = read("cloudflare/public/research.html");
+const migration = read("cloudflare/migrations/0002_research_platform.sql");
 
 const failures = [];
 const check = (condition, message) => {
@@ -74,6 +76,19 @@ check(!staging.r2_buckets?.length, "zero-budget staging must not require R2");
 for (const table of ["companies", "filings", "analyses", "module_results", "evidence_passages", "audit_events"]) {
   check(schema.includes(`CREATE TABLE IF NOT EXISTS ${table}`), `schema missing required table: ${table}`);
 }
+
+check(worker.includes('const RESEARCH_HTML = ') && worker.includes('requestUrl.pathname === "/research"'), "research platform route must be served by the protected Worker");
+const researchStart = worker.indexOf('const RESEARCH_HTML = ');
+const researchEnd = worker.indexOf(';\nconst DASHBOARD_HTML', researchStart);
+if (researchStart >= 0 && researchEnd > researchStart) { try { check(JSON.parse(worker.slice(researchStart + 'const RESEARCH_HTML = '.length, researchEnd)) === research, 'embedded research page must match public/research.html'); } catch { failures.push('embedded research page must be valid JSON-escaped HTML'); } }
+check(['id="page-data"','id="page-intelligence"','id="page-engine"','id="page-agility"','id="page-validation"','id="page-admin"'].every(x => research.includes(x)), 'research platform must include all six requested modules');
+check(worker.includes('/api/research/overview') && worker.includes('/api/research/companies') && worker.includes('/api/research/filings'), 'research data center endpoints must exist');
+check(worker.includes('/api/research/semantic-search') && worker.includes('@cf/baai/bge-small-en-v1.5'), 'embedding-based evidence search must exist');
+check(worker.includes('async function k10ProcessAnalysisJobs') && worker.includes('/api/admin/jobs/retry'), 'analysis queue must support processing and failed-job recovery');
+check(worker.includes('/api/research/validation/annotations') && worker.includes('/api/research/validation/runs'), 'validation endpoints must persist annotations and benchmark runs');
+check(schema.includes('CREATE TABLE IF NOT EXISTS model_registry') && schema.includes('CREATE TABLE IF NOT EXISTS validation_runs') && schema.includes('CREATE TABLE IF NOT EXISTS evidence_embeddings') && schema.includes('CREATE TABLE IF NOT EXISTS analysis_job_events'), 'schema must include model, validation, embedding and job-event tables');
+check(migration.includes('ALTER TABLE analysis_jobs ADD COLUMN attempt_count') && migration.includes('CREATE TABLE IF NOT EXISTS validation_annotations'), 'research migration must document production schema extension');
+for (const [index, match] of [...research.matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/gi)].entries()) { try { new Function(match[1]); } catch (error) { failures.push('research workspace script ' + (index + 1) + ': ' + error.message); } }
 
 if (failures.length) {
   console.error("k10 validation failed:");
