@@ -35,7 +35,7 @@ const MODULES=[
 {id:"operational_performance",name:"operational performance",focus:"cost efficiency, revenue and operating margins, working capital, cash conversion, and asset productivity"},
 {id:"supply_chain_agility",name:"supply chain agility & adaptability",focus:"alertness, accessibility, decisiveness, swiftness, and flexibility"}
 ];
-const $=id=>document.getElementById(id),KEY="k10-erp-register-v1";let framework=null,activeFilings=[];
+const $=id=>document.getElementById(id),KEY="k10-erp-register-v1";let framework=null,activeFilings=[],remoteSaved=[];
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function saved(){let local=[];try{local=JSON.parse(localStorage.getItem(KEY)||"[]")}catch{}return [...remoteSaved,...local.filter(x=>x.source==="upload")]}function persist(a){localStorage.setItem(KEY,JSON.stringify(a.slice(0,100)))}
 function toast(s){const t=$("toast");t.textContent=s;t.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display="none",3200)}
