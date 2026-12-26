@@ -178,7 +178,8 @@ check(schema.includes("idx_annotation_unique_rater") && migration8.includes("CRE
 check(schema.includes("sampling_design_json TEXT NOT NULL DEFAULT") && migration9.includes("ALTER TABLE validation_annotations ADD COLUMN sampling_seed"), "annotations must retain reproducible sampling provenance");
 check(schema.includes("CREATE TABLE IF NOT EXISTS industry_enrichment_jobs") && migration10.includes("CREATE TABLE IF NOT EXISTS industry_enrichment_jobs"), "SIC enrichment must use a persistent retry queue");
 check(worker.includes("k10EnrichIndustryBatch(env, 20)") && worker.includes("/api/industry/enrich/retry-failed"), "scheduled SIC enrichment must be bounded and support failed-job recovery");
-check(worker.includes('skipped:"active_analysis_job"') && worker.includes("active_jobs:Number(active.n)"), "analysis queue must limit concurrent full-filing model jobs");
+check(worker.includes('skipped:"active_analysis_job"') && worker.includes("active_jobs:Number(active.n)") && worker.includes("attempt_count<max_attempts AND (status='queued'"), "analysis queue must limit concurrency and atomically claim jobs");
+check(worker.includes('controller.cron === "*/5 * * * *"') && worker.includes("scheduled_analysis_queue") && production.triggers?.crons?.includes("*/5 * * * *"), "analysis queue must have its own five-minute schedule separate from industry enrichment");
 check(worker.includes("STRICT SINGLE-PURPOSE MODULE COMPLETION") && worker.includes("k10MissingModuleIds") && worker.includes("after two targeted retries"), "full-text analysis must retry omitted module assessments and never silently mark omissions as reviewed");
 
 const missingHelperStart = worker.indexOf("function k10AssessmentModuleId(");
