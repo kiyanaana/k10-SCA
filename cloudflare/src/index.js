@@ -683,8 +683,8 @@ async function k10ResearchRankings(env,url){
  return {ranking_type:"research_coverage",division,ranked_companies:r.results||[],note:"ranked by indexed analysis count, then filing count; not a financial or operational-performance ranking"};
 }
 function k10MetricPack(tp,fp,fn,tn){
- const div=(a,b)=>b?a/b:null,round=x=>x===null?null:+x.toFixed(4),p=div(tp,tp+fp),r=div(tp,tp+fn),s=div(tn,tn+fp),a=div(tp+tn,tp+fp+fn+tn),f=p===null||r===null||p+r===0?null:2*p*r/(p+r);
- return {true_positive:tp,false_positive:fp,false_negative:fn,true_negative:tn,precision:round(p),recall:round(r),f1:round(f),specificity:round(s),accuracy:round(a),sample_size:tp+fp+fn+tn};
+ const div=(a,b)=>b?a/b:null,round=x=>x===null?null:+x.toFixed(4),p=div(tp,tp+fp),r=div(tp,tp+fn),s=div(tn,tn+fp),a=div(tp+tn,tp+fp+fn+tn),f=p===null||r===null||p+r===0?null:2*p*r/(p+r),n=tp+fp+fn+tn,positive=tp+fn,negative=tn+fp;
+ return {true_positive:tp,false_positive:fp,false_negative:fn,true_negative:tn,positive_support:positive,negative_support:negative,positive_prevalence:round(div(positive,n)),precision:round(p),recall:round(r),f1:round(f),specificity:round(s),accuracy:round(a),sample_size:n};
 }
 async function k10ResearchDictionaries(env){
  const r=await env.DB.prepare("SELECT * FROM dictionary_registry ORDER BY created_at DESC LIMIT 100").all();
