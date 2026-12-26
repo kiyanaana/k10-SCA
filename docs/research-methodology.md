@@ -97,7 +97,7 @@ annotation labels:
 
 only adjudicated `present` and `absent_in_text` annotations enter the primary dictionary and model metrics. the annotation record retains accession, sentence id, exact sentence text, optional paragraph context, dimension, annotator id, rationale, and adjudication status.
 
-the model evaluation matches the model's persisted evidence to the same accession, sentence id, and dimension. a missing model run is excluded and counted separately; it is not automatically treated as a false negative.
+the validation classifier predicts each adjudicated sentence × dimension without seeing its gold label. predictions are matched using accession, sentence id, dimension, exact sentence sha-256, and model version. missing predictions are counted separately and excluded from the confusion matrix; conflicting gold labels are excluded.
 
 reported metrics:
 - precision = tp / (tp + fp)
@@ -153,3 +153,18 @@ the production database was checked on 2026-12-26:
 - 1 methodology framework version.
 
 these counts are a dated snapshot, not a permanent system guarantee. the first completed filing analyses will populate the text archive, model registry, evidence corpus, semantic index, and agility laboratory.
+
+## blinded sentence-level model validation
+
+the full-filing analysis is a high-recall contextual evidence-discovery pass that retains a limited set of traceable passages per chunk. it is not an exhaustive sentence classifier, and its unreturned passages must not be treated as negative predictions. the validation center therefore has a separate, blinded sentence-level classifier. it predicts each unique adjudicated accession × sentence × dimension unit without receiving the human label. predictions are stored separately and matched to gold labels by exact sentence hash, accession, sentence id, dimension, and model version. conflicting adjudicated labels are excluded. ambiguous model outputs are abstentions; performance is reported with selective coverage. confidence-threshold sensitivity is exploratory until calibration is demonstrated.
+
+### annotation protocol for the pilot
+
+1. sample filings across sic divisions, firm size, and report years; sample at the filing level before selecting sentences.
+2. create a sentence pool using a high-recall retrieval procedure, then add a random sample of sentences not retrieved by the dictionary. retain both sources and their sampling probabilities.
+3. two annotators independently label each sentence × dimension. do not show model predictions or dictionary hits to annotators.
+4. use present only when the sentence contains contextual evidence of the specified capability; use absent_in_text when reviewed and not evidenced; use ambiguous when context is insufficient; use not_applicable only when the sentence is outside the construct.
+5. adjudicate disagreements after independent labeling; preserve original labels and rationale. only adjudicated, non-conflicting present and absent_in_text units enter primary metrics.
+6. split development and holdout sets by filing or company, never randomly by sentence, to prevent within-document leakage.
+7. report class prevalence, confusion matrix, precision, recall, f1, specificity, accuracy, abstention rate, selective coverage, and dimension-level support. include confidence intervals and minimum sample-size rationale in the study protocol.
+8. run dictionary baselines and model inference on the same held-out sentences; do not treat an unselected passage from the full-report evidence-discovery stage as a negative prediction.

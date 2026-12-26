@@ -213,3 +213,19 @@ CREATE INDEX IF NOT EXISTS idx_job_events_job ON analysis_job_events(job_id,crea
 
 CREATE TABLE IF NOT EXISTS dictionary_registry (dictionary_version TEXT PRIMARY KEY, dimension TEXT NOT NULL, seed_terms_json TEXT NOT NULL, expanded_terms_json TEXT NOT NULL DEFAULT '[]', expansion_method TEXT NOT NULL, source_references_json TEXT NOT NULL DEFAULT '[]', inclusion_criteria TEXT, exclusion_criteria TEXT, status TEXT NOT NULL DEFAULT 'draft', notes TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_dictionary_dimension ON dictionary_registry(dimension,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS validation_predictions (
+  prediction_id TEXT PRIMARY KEY,
+  accession_number TEXT NOT NULL,
+  sentence_id TEXT NOT NULL,
+  dimension TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  predicted_label TEXT NOT NULL CHECK (predicted_label IN ('present','absent_in_text','ambiguous')),
+  confidence REAL,
+  rationale TEXT,
+  sentence_sha256 TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(accession_number, sentence_id, dimension, model_version, sentence_sha256)
+);
+CREATE INDEX IF NOT EXISTS idx_validation_predictions_model ON validation_predictions(model_version, dimension, predicted_label);
+CREATE INDEX IF NOT EXISTS idx_validation_predictions_unit ON validation_predictions(accession_number, sentence_id, dimension);

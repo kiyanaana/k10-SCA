@@ -108,6 +108,12 @@ check(migration4.includes('ALTER TABLE evidence_passages ADD COLUMN sentence_id 
 check(['k10ResearchOverview','k10ResearchCompanies','k10ResearchFilings','k10ResearchAgility','k10ResearchEvidence','k10SemanticSearch'].every(name => worker.includes('async function '+name)), 'all research data and evidence retrieval handlers must be defined');
 
 check(worker.includes('if(rank.length)return {query,search_mode:"dense_embedding_cosine"') && worker.includes('search_mode:"lexical_fallback"'), 'dense search must fall back when no evidence embeddings exist');
+
+check(schema.includes('CREATE TABLE IF NOT EXISTS validation_predictions') && migration6.includes('CREATE TABLE IF NOT EXISTS validation_predictions'), "schema must persist blinded sentence-level model predictions");
+check(worker.includes('/api/research/validation/predict-model') && worker.includes('async function k10PredictValidationSample'), "validation must support blinded sentence-level inference");
+check(worker.includes('sentence_sha256') && worker.includes("task_name='validation_sentence_classifier'"), "model evaluation must match exact sentence hashes and dedicated classifier versions");
+check(!worker.includes('prediction_count>0&&o.score>=threshold'), "model evaluation must not treat sparse evidence discovery as exhaustive sentence classification");
+
 if (failures.length) {
   console.error("k10 validation failed:");
   for (const failure of failures) console.error(`- ${failure}`);
