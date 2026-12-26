@@ -225,3 +225,7 @@ analysis engine version `k10-sec-alpha-8-missing-module-retry` retries an omitte
 ## incomplete chunk coverage policy
 
 if a chunk-module assessment remains absent after two targeted retries, the engine records that module/chunk pair as `unassessed` and continues the filing analysis. it is excluded from negative evidence. module and five-dimension outputs carry `review_incomplete` where applicable, and the result exposes assessed/unassessed chunk counts. this preserves usable positive evidence without falsely treating model omissions as `not_found`. model performance remains unvalidated until a blinded, adjudicated sentence-level test set is evaluated.
+
+## model output configuration
+
+the glm-4.7-flash engine is called in json mode with thinking disabled for chunk-level structured extraction. a production smoke test showed that reasoning mode can consume the token budget and return `content: null` with only a reasoning field, which is not a valid structured assessment. the parser accepts both plural `assessments` and singular `assessment` objects. this improves output reliability; it is not evidence of classifier validity.

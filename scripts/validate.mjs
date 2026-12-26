@@ -186,15 +186,17 @@ check(worker.includes('controller.cron === "*/5 * * * *"') && worker.includes("s
 check(worker.includes("k10_scheduled_analysis_queue") && worker.includes("k10_scheduled_industry_refresh_failed") && worker.includes("console.log(JSON.stringify"), "scheduled processing and failures must emit structured operational logs");
 check(worker.includes("STRICT SINGLE-PURPOSE MODULE COMPLETION") && worker.includes("k10MissingModuleIds") && worker.includes("assessment_status:\"unassessed\"") && worker.includes("review_incomplete") && worker.includes("chunks_with_unassessed_modules"), "full-text analysis must retain explicit incomplete coverage and never turn omitted assessments into negative evidence");
 
-const missingHelperStart = worker.indexOf("function k10AssessmentModuleId(");
+const missingHelperStart = worker.indexOf("function k10AssessmentList(");
 const missingHelperEnd = worker.indexOf("\nasync function k10Analyze", missingHelperStart);
 if (missingHelperStart >= 0 && missingHelperEnd > missingHelperStart) {
   try {
-    const missingIds = new Function(worker.slice(missingHelperStart, missingHelperEnd) + "; return k10MissingModuleIds;")();
+    const missingIds = new Function(worker.slice(missingHelperStart, missingHelperEnd) + "; return {missing:k10MissingModuleIds,list:k10AssessmentList};")();
     const requested = [{ id: "finance", name: "Finance" }, { id: "procurement", name: "Supply Chain Structure & Procurement" }, { id: "risk", name: "Risk" }];
-    const missing = missingIds({ assessments: [{ module_id: "finance" }, { module_id: "wrong-id", module_name: "Supply Chain Structure & Procurement" }, { module_id: "risk" }] }, requested);
+    const singular = missingIds.list({ assessment: { module_id: "procurement", module_name: "Supply Chain Structure & Procurement" } });
+    check(singular.length === 1 && singular[0].module_id === "procurement", "parser must normalize a singular assessment response");
+    const missing = missingIds.missing({ assessments: [{ module_id: "finance" }, { module_id: "wrong-id", module_name: "Supply Chain Structure & Procurement" }, { module_id: "risk" }] }, requested);
     check(missing.length === 0, "missing-module detector must resolve exact module-name fallback");
-    const trulyMissing = missingIds({ assessments: [{ module_id: "finance" }, { module_id: "risk" }] }, requested);
+    const trulyMissing = missingIds.missing({ assessments: [{ module_id: "finance" }, { module_id: "risk" }] }, requested);
     check(trulyMissing.length === 1 && trulyMissing[0] === "procurement", "missing-module detector must isolate omitted modules exactly");
   } catch (error) { failures.push("missing-module detection test: " + error.message); }
 } else { failures.push("missing-module detector not found for tests"); }

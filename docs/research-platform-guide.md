@@ -67,3 +67,5 @@ production Worker logs are enabled at 100% head sampling for operational events,
 - the cron pipeline writes distinct audit events for analysis processing and industry refresh. paused pilot jobs are resumed only after a validated analysis-engine release.
 
 - filing version lineage: original 10-k and subsequent 10-k/a accessions are retained separately, ordered within the same company/reporting period, with amendment and supersession metadata.
+
+- the text-analysis engine uses Workers AI JSON mode, disables GLM-4.7-Flash reasoning for compact structured extraction, and normalizes singular/plural assessment envelopes. model version: `k10-sec-alpha-11-json-mode-no-thinking`.
