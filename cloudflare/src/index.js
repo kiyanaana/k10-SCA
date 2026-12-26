@@ -589,6 +589,7 @@ async function route(request, env) {
    const documentUrl=SEC_ARCHIVES+"/"+Number(cik)+"/"+accession.replace(/-/g,"")+"/"+row.primaryDocument;
    const response=await secFetch(documentUrl,env),text=await extractHtmlText(response);
    if(!text)return error("SEC filing text could not be extracted.",422);
+   if(text.length>=MAX_TEXT_CHARS)return error("The filing exceeds the current full-text extraction limit. No partial analysis was run; increase the extraction limit before retrying.",413);
    const filing={cik,accessionNumber:accession,form:row.form,filingDate:row.filingDate,reportDate:row.reportDate,documentUrl,company:String(body.company||""),ticker:String(body.ticker||"")};
    const analysis=await k10Analyze(env,filing,text,Array.isArray(body.modules)?body.modules:null);
    return json({...analysis,filing_text_length:text.length,filing_text_persisted:false});
