@@ -288,7 +288,7 @@ async function secFetch(url, env) {
       signal: AbortSignal.timeout(25000)
     });
   } catch (err) {
-    throw new Error("SEC request timed out or failed after 12 seconds: " + url + " (" + (err?.name || "network error") + ")");
+    throw new Error("SEC request timed out or failed after 25 seconds: " + url + " (" + (err?.name || "network error") + ")");
   }
   if (!response.ok) throw new Error("SEC returned HTTP " + response.status + " for " + url);
   return response;
@@ -533,7 +533,7 @@ async function k10EnrichIndustryBatch(env,limit=30){
    const catalog=sic?await env.DB.prepare("SELECT industry_name FROM industry_groups WHERE classification_system='sec_sic' AND classification_code=?").bind(sic).first():null;
    const industry=sic?catalog?.industry_name||description||"unlisted sic code":"unclassified";
    const now=new Date().toISOString();
-   const statements=[env.DB.prepare("UPDATE companies SET sic_code=?,industry=?,updated_at=? WHERE cik=?").bind(sic||"unknown",industry,now,company.cik)];
+   const statements=[env.DB.prepare("UPDATE companies SET sic_code=?,industry=?,sic_division=?,updated_at=? WHERE cik=?").bind(sic||"unknown",industry,k10SicDivision(sic),now,company.cik)];
    if(sic){
     const industryId="sic-"+sic;
     statements.push(env.DB.prepare("INSERT OR IGNORE INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?)").bind(industryId,industry,"sec_sic",sic,k10SicDivision(sic)));
