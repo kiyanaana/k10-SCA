@@ -14,3 +14,6 @@ CREATE INDEX IF NOT EXISTS idx_validation_runs_created ON validation_runs(create
 CREATE INDEX IF NOT EXISTS idx_validation_annotations_dimension ON validation_annotations(dimension,label);
 CREATE INDEX IF NOT EXISTS idx_jobs_due ON analysis_jobs(status,next_attempt_at,created_at);
 CREATE INDEX IF NOT EXISTS idx_job_events_job ON analysis_job_events(job_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS dictionary_registry (dictionary_version TEXT PRIMARY KEY, dimension TEXT NOT NULL, seed_terms_json TEXT NOT NULL, expanded_terms_json TEXT NOT NULL DEFAULT '[]', expansion_method TEXT NOT NULL, source_references_json TEXT NOT NULL DEFAULT '[]', inclusion_criteria TEXT, exclusion_criteria TEXT, status TEXT NOT NULL DEFAULT 'draft', notes TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_dictionary_dimension ON dictionary_registry(dimension,created_at DESC);

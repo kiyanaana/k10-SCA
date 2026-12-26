@@ -91,6 +91,12 @@ check(migration.includes('ALTER TABLE analysis_jobs ADD COLUMN attempt_count') &
 const researchScripts = research.split("<script>").slice(1).map((part) => part.split("</script>")[0]);
 for (const [index, script] of researchScripts.entries()) { try { new Function(script); } catch (error) { failures.push("research workspace script " + (index + 1) + ": " + error.message); } }
 
+check(worker.includes('/api/research/rankings') && worker.includes('ranking_type:"research_coverage"'), "research intelligence must expose company coverage rankings");
+check(worker.includes('/api/research/dictionaries') && worker.includes('async function k10EvaluateDictionary'), "dictionary registry and lexical baseline evaluation must exist");
+check(worker.includes('/api/research/validation/evaluate-model') && worker.includes('async function k10EvaluateModel'), "model evaluation must calculate metrics from adjudicated labels");
+check(schema.includes('CREATE TABLE IF NOT EXISTS dictionary_registry') && schema.includes('paragraph_text TEXT'), "schema must store versioned dictionaries and annotated source paragraphs");
+check(migration.includes('ALTER TABLE validation_annotations ADD COLUMN paragraph_text TEXT'), "dictionary validation migration must include paragraph text storage");
+
 if (failures.length) {
   console.error("k10 validation failed:");
   for (const failure of failures) console.error(`- ${failure}`);
