@@ -180,7 +180,7 @@ async function k10Pool(items,limit,task){
  await Promise.all(Array.from({length:Math.min(limit,items.length)},()=>worker()));return output;
 }
 function k10NormalizeText(value){return String(value||"").replace(/\s+/g," ").trim();}
-function k10Confidence(value){if(typeof value==="number")return Math.max(0,Math.min(1,value));const v=String(value||"").toLowerCase();return v==="high"?.85:v==="medium"?.6:v==="low"?.35:0.5;}
+function k10Confidence(value){if(typeof value==="number")return Math.max(0,Math.min(1,value));const v=String(value||"").toLowerCase();return v==="high" ? 0.85 : v==="medium" ? 0.6 : v==="low" ? 0.35 : 0.5;}
 function k10BuildChunkEvidence(parsed,chunk,requestedModules){
  const raw=Array.isArray(parsed.assessments)?parsed.assessments:(Array.isArray(parsed.modules)?parsed.modules:[]);
  const byId=new Map(raw.map(item=>[String(item.module_id||item.id||""),item]));
@@ -342,7 +342,8 @@ function renderAnalysis(data){
   addText("p",m.interpretation||"No interpretation returned.",card);
   const findings=Array.isArray(m.findings)?m.findings:[];
   if(findings.length){addText("strong","Findings",card);const list=document.createElement("ul");card.append(list);for(const f of findings){const li=document.createElement("li");list.append(li);addText("strong",f.topic||"Finding",li);addText("span"," — "+(f.statement||""),li);const quote=f.quote||f.evidence;if(quote)addText("blockquote","Evidence: "+quote+" · "+(f.source_section||"Section not specified")+" · "+(f.passage_number||"Paragraph not specified")+" · "+(f.evidence_type||"evidence")+" · tone: "+(f.tone||"n/a")+" · uncertainty: "+(f.uncertainty||"n/a"),li);}}
-  if(m.coverage){addText("p","Full-text coverage: "+m.coverage.chunks_reviewed+" chunks reviewed · "+m.coverage.relevant_chunks+" relevant chunks · approximately "+m.coverage.estimated_relevant_paragraphs+" relevant paragraphs.",card,"muted");}\n  if(Array.isArray(m.dimension_assessments)&&m.dimension_assessments.length){addText("strong","Agility dimensions",card);const dimensions=document.createElement("ul");card.append(dimensions);for(const d of m.dimension_assessments){const li=document.createElement("li");dimensions.append(li);addText("strong",d.dimension||d.name||"Dimension",li);addText("span"," — "+(d.status||"not specified")+" · "+(d.interpretation||""),li);}}\n  const metrics=Array.isArray(m.metrics)?m.metrics:[];
+  if(m.coverage){addText("p","Full-text coverage: "+m.coverage.chunks_reviewed+" chunks reviewed · "+m.coverage.relevant_chunks+" relevant chunks · approximately "+m.coverage.estimated_relevant_paragraphs+" relevant paragraphs.",card,"muted");}
+  if(Array.isArray(m.dimension_assessments)&&m.dimension_assessments.length){addText("strong","Agility dimensions",card);const dimensions=document.createElement("ul");card.append(dimensions);for(const d of m.dimension_assessments){const li=document.createElement("li");dimensions.append(li);addText("strong",d.dimension||d.name||"Dimension",li);addText("span"," — "+(d.status||"not specified")+" · "+(d.interpretation||""),li);}}\n  const metrics=Array.isArray(m.metrics)?m.metrics:[];
   if(metrics.length){addText("strong","Metrics",card);for(const metric of metrics){const line=document.createElement("div");line.className="metric";card.append(line);addText("strong",metric.name,line);addText("span",metric.value===null||metric.value===undefined?"Unavailable":metric.value+" "+(metric.unit||""),line);addText("span",(metric.formula||"")+" · "+(metric.data_availability||"availability unknown"),line);}}
   const limits=Array.isArray(m.limitations)?m.limitations:[];
   if(limits.length){addText("strong","Limitations",card);const list=document.createElement("ul");card.append(list);for(const x of limits)addText("li",x,list);}
