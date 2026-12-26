@@ -105,6 +105,8 @@ check(worker.includes('sentence_text IS NOT NULL') && worker.includes('CAST(sent
 check(schema.includes('sentence_id TEXT') && schema.includes('sentence_text TEXT'), 'schema must persist sentence-level evidence and validation text');
 check(migration4.includes('ALTER TABLE evidence_passages ADD COLUMN sentence_id TEXT') && migration5.includes('ALTER TABLE validation_annotations ADD COLUMN sentence_text TEXT'), 'sentence-level migrations must be documented');
 
+check(['k10ResearchOverview','k10ResearchCompanies','k10ResearchFilings','k10ResearchAgility','k10ResearchEvidence','k10SemanticSearch'].every(name => worker.includes('async function '+name)), 'all research data and evidence retrieval handlers must be defined');
+
 if (failures.length) {
   console.error("k10 validation failed:");
   for (const failure of failures) console.error(`- ${failure}`);

@@ -624,6 +624,46 @@ async function k10SyncCompanyFilings(env,query){
 }
 
 
+
+async function k10ResearchOverview(env){
+ const [companies,classified,filings,text,analyses,divisions,industries,history]=await Promise.all([
+  env.DB.prepare("SELECT COUNT(*) n FROM companies").first(),
+  env.DB.prepare("SELECT COUNT(*) n FROM companies WHERE sic_code IS NOT NULL AND trim(sic_code)<>''").first(),
+  env.DB.prepare("SELECT COUNT(*) n FROM filings WHERE form_type IN ('10-K','10-K/A')").first(),
+  env.DB.prepare("SELECT COUNT(*) n FROM filings WHERE retrieval_status IN ('stored','analyzed') OR content_sha256 IS NOT NULL").first(),
+  env.DB.prepare("SELECT COUNT(*) n FROM analyses WHERE source_type='sec'").first(),
+  env.DB.prepare("SELECT sic_division code,COUNT(*) companies FROM companies WHERE sic_division IS NOT NULL AND sic_division<>'' GROUP BY sic_division ORDER BY companies DESC").all(),
+  env.DB.prepare("SELECT industry,COUNT(*) companies FROM companies WHERE industry IS NOT NULL AND industry<>'' GROUP BY industry ORDER BY companies DESC LIMIT 12").all(),
+  env.DB.prepare("SELECT substr(COALESCE(report_date,created_at),1,4) year,COUNT(*) analyses FROM analyses WHERE source_type='sec' GROUP BY substr(COALESCE(report_date,created_at),1,4) ORDER BY year").all()
+ ]);
+ return {companies:{total:+(companies?.n||0),classified:+(classified?.n||0),unclassified:Math.max(0,+(companies?.n||0)-+(classified?.n||0))},filings:{total:+(filings?.n||0),text_available:+(text?.n||0)},analyses:{total:+(analyses?.n||0)},sic_divisions:divisions.results||[],top_industries:industries.results||[],analysis_history:history.results||[]};
+}
+async function k10ResearchCompanies(env,url){
+ const q=String(url.searchParams.get("q")||"").trim(),like="%"+q+"%",division=String(url.searchParams.get("division")||"all"),limit=Math.min(100,Math.max(1,+url.searchParams.get("limit")||50)),offset=Math.max(0,+url.searchParams.get("offset")||0);
+ const where="(?='' OR c.company_name LIKE ? OR COALESCE(c.ticker,'') LIKE ? OR c.cik LIKE ?) AND (?='all' OR c.sic_division=?)",bind=[q,like,like,like,division,division];
+ const [count,rows]=await Promise.all([env.DB.prepare("SELECT COUNT(*) n FROM companies c WHERE (?='' OR c.company_name LIKE ? OR COALESCE(c.ticker,'') LIKE ? OR c.cik LIKE ?) AND (?='all' OR c.sic_division=?)").bind(...bind).first(),env.DB.prepare("SELECT c.cik,c.ticker,c.company_name,c.sic_code,c.sic_division,c.industry,MAX(COALESCE(f.report_date,f.filing_date)) latest_report_date,COUNT(DISTINCT f.accession_number) filing_count,COUNT(DISTINCT a.analysis_id) analysis_count FROM companies c LEFT JOIN filings f ON f.cik=c.cik LEFT JOIN analyses a ON a.cik=c.cik AND a.source_type='sec' WHERE "+where+" GROUP BY c.cik,c.ticker,c.company_name,c.sic_code,c.sic_division,c.industry ORDER BY c.company_name LIMIT ? OFFSET ?").bind(...bind,limit,offset).all()]);
+ return {companies:rows.results||[],total:+(count?.n||0),limit,offset};
+}
+async function k10ResearchFilings(env,url){
+ const q=String(url.searchParams.get("q")||"").trim(),like="%"+q+"%",limit=Math.min(100,Math.max(1,+url.searchParams.get("limit")||75)),offset=Math.max(0,+url.searchParams.get("offset")||0),filter="f.form_type IN ('10-K','10-K/A') AND (?='' OR c.company_name LIKE ? OR COALESCE(c.ticker,'') LIKE ? OR f.accession_number LIKE ?)",bind=[q,like,like,like];
+ const [count,rows]=await Promise.all([env.DB.prepare("SELECT COUNT(*) n FROM filings f JOIN companies c ON c.cik=f.cik WHERE "+filter).bind(...bind).first(),env.DB.prepare("SELECT f.accession_number,f.cik,f.form_type,f.filing_date,f.report_date,f.primary_document,f.sec_document_url,f.retrieval_status,c.company_name,c.ticker,COUNT(DISTINCT v.accession_number) version_count,MAX(a.analysis_id) analysis_id FROM filings f JOIN companies c ON c.cik=f.cik LEFT JOIN filings v ON v.cik=f.cik AND COALESCE(v.report_date,v.filing_date)=COALESCE(f.report_date,f.filing_date) AND v.form_type IN ('10-K','10-K/A') LEFT JOIN analyses a ON a.accession_number=f.accession_number AND a.source_type='sec' WHERE "+filter+" GROUP BY f.accession_number,f.cik,f.form_type,f.filing_date,f.report_date,f.primary_document,f.sec_document_url,f.retrieval_status,c.company_name,c.ticker ORDER BY COALESCE(f.report_date,f.filing_date) DESC,f.filing_date DESC LIMIT ? OFFSET ?").bind(...bind,limit,offset).all()]);
+ return {filings:rows.results||[],total:+(count?.n||0),limit,offset};
+}
+async function k10ResearchAgility(env,url){
+ const q=String(url.searchParams.get("q")||"").trim(),like="%"+q+"%",limit=Math.min(200,Math.max(1,+url.searchParams.get("limit")||100));
+ const rows=await env.DB.prepare("SELECT a.analysis_id,a.accession_number,a.company_name,a.ticker,a.cik,a.report_date,a.model_version,a.created_at,m.module_id,m.dimensions_json FROM analyses a LEFT JOIN module_results m ON m.analysis_id=a.analysis_id WHERE a.source_type='sec' AND (?='' OR a.company_name LIKE ? OR COALESCE(a.ticker,'') LIKE ? OR a.cik LIKE ?) ORDER BY COALESCE(a.report_date,a.created_at) DESC,a.created_at DESC LIMIT ?").bind(q,like,like,like,limit).all();
+ const grouped=new Map();for(const row of rows.results||[]){let item=grouped.get(row.analysis_id);if(!item){item={analysis_id:row.analysis_id,accession_number:row.accession_number,company_name:row.company_name,ticker:row.ticker,cik:row.cik,report_date:row.report_date,model_version:row.model_version,dimensions:[],evidence:[]};grouped.set(row.analysis_id,item);}if(row.dimensions_json){try{const parsed=JSON.parse(row.dimensions_json);if(Array.isArray(parsed))item.dimensions.push(...parsed);else if(parsed&&typeof parsed==="object")item.dimensions.push(...Object.entries(parsed).map(([dimension,value])=>({dimension,...(typeof value==="object"?value:{status:value})})));}catch{}}}
+ const records=[...grouped.values()],ids=records.map(x=>x.analysis_id);
+ if(ids.length){const placeholders=ids.map(()=>"?").join(","),e=await env.DB.prepare("SELECT * FROM evidence_passages WHERE analysis_id IN ("+placeholders+") ORDER BY sentence_index,dimension").bind(...ids).all();const by={};for(const item of e.results||[])(by[item.analysis_id]||(by[item.analysis_id]=[])).push(item);for(const record of records)record.evidence=by[record.analysis_id]||[];}
+ return {count:records.length,dimensions:["Alertness","Accessibility","Decisiveness","Swiftness","Flexibility"],records};
+}
+async function k10ResearchEvidence(env,url){
+ const q=String(url.searchParams.get("q")||"").trim(),like="%"+q+"%",dimension=String(url.searchParams.get("dimension")||"all"),limit=Math.min(100,Math.max(1,+url.searchParams.get("limit")||50)),offset=Math.max(0,+url.searchParams.get("offset")||0);
+ const filter="(?='' OR e.quote LIKE ? OR COALESCE(e.topic,'') LIKE ? OR a.company_name LIKE ? OR COALESCE(a.ticker,'') LIKE ?) AND (?='all' OR lower(e.dimension)=lower(?))",bind=[q,like,like,like,like,dimension,dimension];
+ const [count,rows]=await Promise.all([env.DB.prepare("SELECT COUNT(*) n FROM evidence_passages e JOIN analyses a ON a.analysis_id=e.analysis_id WHERE "+filter).bind(...bind).first(),env.DB.prepare("SELECT e.*,a.company_name,a.ticker,a.report_date,a.accession_number,a.model_version FROM evidence_passages e JOIN analyses a ON a.analysis_id=e.analysis_id WHERE "+filter+" ORDER BY a.report_date DESC,e.sentence_index LIMIT ? OFFSET ?").bind(...bind,limit,offset).all()]);
+ return {results:rows.results||[],total:+(count?.n||0),limit,offset};
+}
+
 async function k10ResearchRankings(env,url){
  const limit=Math.min(50,Math.max(1,+url.searchParams.get("limit")||20));
  const r=await env.DB.prepare("SELECT c.cik,c.ticker,c.company_name,c.sic_division,c.industry,COUNT(DISTINCT f.accession_number) filing_count,COUNT(DISTINCT a.analysis_id) analysis_count,MAX(COALESCE(f.report_date,f.filing_date)) latest_report_date FROM companies c LEFT JOIN filings f ON f.cik=c.cik AND f.form_type IN ('10-K','10-K/A') LEFT JOIN analyses a ON a.cik=c.cik AND a.source_type='sec' GROUP BY c.cik,c.ticker,c.company_name,c.sic_division,c.industry ORDER BY analysis_count DESC,filing_count DESC,c.company_name LIMIT ?").bind(limit).all();
