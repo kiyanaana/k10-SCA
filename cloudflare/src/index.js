@@ -341,8 +341,8 @@ function renderAnalysis(data){
   addText("span","Evidence status: "+(m.evidence_status||"not specified"),card,"status-pill");
   addText("p",m.interpretation||"No interpretation returned.",card);
   const findings=Array.isArray(m.findings)?m.findings:[];
-  if(findings.length){addText("strong","Findings",card);const list=document.createElement("ul");card.append(list);for(const f of findings){const li=document.createElement("li");list.append(li);addText("strong",f.topic||"Finding",li);addText("span"," — "+(f.statement||""),li);const quote=f.quote||f.evidence;if(quote)addText("blockquote","Evidence: "+quote+" · Passage "+(f.passage_number||"not specified")+" · "+(f.evidence_type||"evidence"),li);}}
-  const metrics=Array.isArray(m.metrics)?m.metrics:[];
+  if(findings.length){addText("strong","Findings",card);const list=document.createElement("ul");card.append(list);for(const f of findings){const li=document.createElement("li");list.append(li);addText("strong",f.topic||"Finding",li);addText("span"," — "+(f.statement||""),li);const quote=f.quote||f.evidence;if(quote)addText("blockquote","Evidence: "+quote+" · "+(f.source_section||"Section not specified")+" · "+(f.passage_number||"Paragraph not specified")+" · "+(f.evidence_type||"evidence")+" · tone: "+(f.tone||"n/a")+" · uncertainty: "+(f.uncertainty||"n/a"),li);}}
+  if(m.coverage){addText("p","Full-text coverage: "+m.coverage.chunks_reviewed+" chunks reviewed · "+m.coverage.relevant_chunks+" relevant chunks · approximately "+m.coverage.estimated_relevant_paragraphs+" relevant paragraphs.",card,"muted");}\n  if(Array.isArray(m.dimension_assessments)&&m.dimension_assessments.length){addText("strong","Agility dimensions",card);const dimensions=document.createElement("ul");card.append(dimensions);for(const d of m.dimension_assessments){const li=document.createElement("li");dimensions.append(li);addText("strong",d.dimension||d.name||"Dimension",li);addText("span"," — "+(d.status||"not specified")+" · "+(d.interpretation||""),li);}}\n  const metrics=Array.isArray(m.metrics)?m.metrics:[];
   if(metrics.length){addText("strong","Metrics",card);for(const metric of metrics){const line=document.createElement("div");line.className="metric";card.append(line);addText("strong",metric.name,line);addText("span",metric.value===null||metric.value===undefined?"Unavailable":metric.value+" "+(metric.unit||""),line);addText("span",(metric.formula||"")+" · "+(metric.data_availability||"availability unknown"),line);}}
   const limits=Array.isArray(m.limitations)?m.limitations:[];
   if(limits.length){addText("strong","Limitations",card);const list=document.createElement("ul");card.append(list);for(const x of limits)addText("li",x,list);}
@@ -355,11 +355,11 @@ async function analyzeFiling(f){
  $("analysis").classList.remove("hidden");$("analysisMeta").textContent="Retrieving SEC filing and analyzing all six modules…";$("analysisOutput").textContent="Analysis in progress.";
  const started=Date.now();
  try{
-  const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cik:f.cik,accessionNumber:f.accessionNumber,ticker:f.ticker,company:f.company}),signal:AbortSignal.timeout(180000)});
+  const response=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cik:f.cik,accessionNumber:f.accessionNumber,ticker:f.ticker,company:f.company}),signal:AbortSignal.timeout(600000)});
   const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw new Error("Server returned a non-JSON response (HTTP "+response.status+"). "+raw.slice(0,220));}
   if(!response.ok)throw new Error(data.detail||"Analysis failed (HTTP "+response.status+").");
   const failed=(data.modules||[]).filter(m=>m.evidence_status==="analysis_failed").length;
-  $("analysisMeta").textContent=data.model+" · "+data.evidence_passages_considered+" evidence passages · "+Math.round((Date.now()-started)/1000)+"s · "+(failed?failed+" module(s) failed":"all modules returned")+" · "+data.analysis_version;
+  const coverage=data.text_coverage||{};$("analysisMeta").textContent=data.model+" · "+(coverage.chunks_processed||0)+"/"+(coverage.chunks_total||0)+" text chunks reviewed · "+data.evidence_passages_considered+" verified evidence passages · "+Math.round((Date.now()-started)/1000)+"s · "+(failed?failed+" module(s) failed":"all modules returned")+" · "+data.analysis_version;
   renderAnalysis(data);$("analysis").scrollIntoView({behavior:"smooth"});
  }catch(e){$("analysisMeta").textContent="Analysis unavailable";$("analysisOutput").textContent=e.name==="TimeoutError"?"The analysis exceeded the 3-minute browser limit.":e.message==="Failed to fetch"?"The browser could not reach K10. The Worker may have terminated or be unavailable.":e.message;}
 }
@@ -593,7 +593,7 @@ async function route(request, env) {
   }
 
   if(request.method!=="GET")return error("Only GET requests are supported, except POST /api/analyze.",405);
-  if(url.pathname==="/api/analysis-framework")return json({version:"k10-framework-1",modules:ANALYSIS_MODULES.map(m=>({id:m.id,name:m.name,focus:m.focus})),policy:{evidence_required:true,missing_data_is_not_zero:true,metrics_require_inputs:true,source_documents_persisted:false}});
+  if(url.pathname==="/api/analysis-framework")return json({version:"k10-framework-2-fulltext",modules:ANALYSIS_MODULES.map(m=>({id:m.id,name:m.name,focus:m.focus,theoretical_basis:m.theoretical_basis,supporting_research:m.supporting_research,dimensions:m.dimensions||[]})),research_foundation:RESEARCH_FOUNDATION,policy:{evidence_required:true,missing_data_is_not_zero:true,metrics_require_inputs:true,complete_text_review:true,keyword_prefilter:false,chunking_preserves_paragraphs:true,source_documents_persisted:false}});
 
   if (url.pathname === "/api/search") {
     const company = await resolveCompany(url.searchParams.get("query"), env);
