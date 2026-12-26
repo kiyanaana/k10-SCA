@@ -88,7 +88,7 @@ async function syncSicCatalog(){
 async function syncIndustryUniverse(){
  const button=$("syncIndustryUniverse");if(!confirm("synchronize the full sec company-ticker directory into the existing d1 database? this indexes company metadata only; it does not download annual report text or run ai analysis."))return;
  button.disabled=true;button.textContent="syncing sec directory…";
- try{const r=await fetch("/api/industry/universe/sync",{method:"POST",signal:AbortSignal.timeout(180000)}),d=await r.json();if(!r.ok)throw Error(d.detail||"sec directory sync failed");toast("indexed "+Number(d.directory_total||0).toLocaleString()+" sec company records; sic classification will continue automatically.");await loadIndustryBenchmark()}
+ try{const r=await fetch("/api/industry/universe/sync",{method:"POST",signal:AbortSignal.timeout(180000)}),d=await r.json();if(!r.ok)throw Error(d.detail||"sec directory sync failed");toast("indexed "+Number(d.directory_total||0).toLocaleString()+" sec company records; sic classification is available through the classify companies action.");await loadIndustryBenchmark()}
  catch(e){toast(e.message)}
  finally{button.disabled=false;button.textContent="sync sec company universe"}
 }
