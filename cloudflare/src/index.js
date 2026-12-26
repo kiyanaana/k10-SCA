@@ -569,10 +569,14 @@ async function k10IndustryOverview(env){
 }
 async function k10IndustryCompanies(env,sic,limit=100,offset=0){
  if(!env.DB)return {companies:[],count:0};
- const where=sic==="all"?"sic_code IS NOT NULL AND sic_code!='unknown'":"sic_code=?";
- const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE "+where).bind(...(sic==="all"?[]:[sic])).first();
- const sql="SELECT c.cik,c.ticker,c.company_name,c.sic_code,c.industry,f.accession_number,f.form_type,f.filing_date,f.report_date,f.sec_document_url,f.retrieval_status,(SELECT a.analysis_id FROM analyses a WHERE a.source_type='sec' AND a.accession_number=f.accession_number ORDER BY a.created_at DESC LIMIT 1) AS analysis_id,(SELECT a.created_at FROM analyses a WHERE a.source_type='sec' AND a.accession_number=f.accession_number ORDER BY a.created_at DESC LIMIT 1) AS analyzed_at FROM companies c LEFT JOIN filings f ON f.accession_number=(SELECT f2.accession_number FROM filings f2 WHERE f2.cik=c.cik AND f2.form_type='10-K' ORDER BY COALESCE(f2.report_date,f2.filing_date) DESC LIMIT 1) WHERE "+(sic==="all"?"c.sic_code IS NOT NULL AND c.sic_code!='unknown'":"c.sic_code=?")+" ORDER BY c.company_name LIMIT ? OFFSET ?";
- const rows=await env.DB.prepare(sql).bind(...(sic==="all"?[limit,offset]:[sic,limit,offset])).all();
+ const divisionRanges={A:[100,999],B:[1000,1499],C:[1500,1799],D:[2000,3999],E:[4000,4999],F:[5000,5199],G:[5200,5999],H:[6000,6799],I:[7000,8999],J:[9100,9729]};
+ const division=sic.startsWith("division-")?sic.slice(9):null,range=divisionRanges[division];
+ const where=sic==="all"?"sic_code IS NOT NULL AND sic_code!='unknown'":range?"CAST(sic_code AS INTEGER) BETWEEN ? AND ?":"sic_code=?";
+ const bind= sic==="all"?[]:range?[range[0],range[1]]:[sic];
+ const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE "+where).bind(...bind).first();
+ const companyWhere=sic==="all"?"c.sic_code IS NOT NULL AND c.sic_code!='unknown'":range?"CAST(c.sic_code AS INTEGER) BETWEEN ? AND ?":"c.sic_code=?";
+ const sql="SELECT c.cik,c.ticker,c.company_name,c.sic_code,c.industry,f.accession_number,f.form_type,f.filing_date,f.report_date,f.sec_document_url,f.retrieval_status,(SELECT a.analysis_id FROM analyses a WHERE a.source_type='sec' AND a.accession_number=f.accession_number ORDER BY a.created_at DESC LIMIT 1) AS analysis_id,(SELECT a.created_at FROM analyses a WHERE a.source_type='sec' AND a.accession_number=f.accession_number ORDER BY a.created_at DESC LIMIT 1) AS analyzed_at FROM companies c LEFT JOIN filings f ON f.accession_number=(SELECT f2.accession_number FROM filings f2 WHERE f2.cik=c.cik AND f2.form_type='10-K' ORDER BY COALESCE(f2.report_date,f2.filing_date) DESC LIMIT 1) WHERE "+companyWhere+" ORDER BY c.company_name LIMIT ? OFFSET ?";
+ const rows=await env.DB.prepare(sql).bind(...(sic==="all"?[limit,offset]:range?[range[0],range[1],limit,offset]:[sic,limit,offset])).all();
  const companies=rows.results||[],ids=companies.map(c=>c.analysis_id).filter(Boolean),byAnalysis={};
  if(ids.length){const mods=await env.DB.prepare("SELECT analysis_id,module_id,evidence_status,findings_json FROM module_results WHERE analysis_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();for(const m of mods.results||[]){let findings=[];try{findings=JSON.parse(m.findings_json||"[]")}catch{};(byAnalysis[m.analysis_id]||(byAnalysis[m.analysis_id]=[])).push({id:m.module_id,evidence_status:m.evidence_status,findings_count:findings.length});}}
  return {companies:companies.map(c=>({...c,modules:byAnalysis[c.analysis_id]||[]})),count:Number(count?.n||0),limit,offset,sic};
