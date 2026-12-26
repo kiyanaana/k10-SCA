@@ -161,7 +161,7 @@ the full-filing analysis is a high-recall contextual evidence-discovery pass tha
 ### annotation protocol for the pilot
 
 1. sample filings across sic divisions, firm size, and report years; sample at the filing level before selecting sentences.
-2. create a sentence pool using a high-recall retrieval procedure, then add a random sample of sentences not retrieved by the dictionary. retain both sources and their sampling probabilities.
+2. create a dimension-specific sentence pool using the registered dictionary, then draw a reproducible stratified sample of dictionary-matched candidates and random non-candidates. record the dictionary version, seed, candidate-frame size, non-candidate-frame size, and selected counts for each stratum. if no dictionary version is supplied, use a reproducible simple random sample from the full eligible sentence frame.
 3. two annotators independently label each sentence × dimension. do not show model predictions or dictionary hits to annotators.
 4. use present only when the sentence contains contextual evidence of the specified capability; use absent_in_text when reviewed and not evidenced; use ambiguous when context is insufficient; use not_applicable only when the sentence is outside the construct.
 5. adjudicate disagreements after independent labeling; preserve original labels and rationale. only adjudicated, non-conflicting present and absent_in_text units enter primary metrics.
