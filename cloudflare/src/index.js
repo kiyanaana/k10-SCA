@@ -673,8 +673,8 @@ async function route(request, env) {
     const row = await findFiling(cik, accession, env);
     if (!row || !row.primaryDocument) return error("10-K filing or primary document not found in SEC submissions metadata.", 404);
     const documentUrl = `${SEC_ARCHIVES}/${Number(cik)}/${accession.replace(/-/g, "")}/${row.primaryDocument}`;
-    const filingResponse = await secFetch(documentUrl, env);
-    let text = await extractHtmlText(filingResponse);
+    let text = await k10StoredFilingText(env,accession);
+    if(!text){const filingResponse = await secFetch(documentUrl, env);text = await extractHtmlText(filingResponse);}
     const item = url.searchParams.get("item");
     if (item) text = extractItem(text, item);
     return json({
