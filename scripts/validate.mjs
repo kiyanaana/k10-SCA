@@ -137,6 +137,38 @@ if (segmentStart >= 0 && segmentEnd > segmentStart) {
   } catch (error) { failures.push("paragraph-aware segmenter test: " + error.message); }
 } else { failures.push("paragraph-aware segmenter function not found for tests"); }
 
+const sampleStart = worker.indexOf("async function k10ValidationSample(env,b){");
+const sampleEnd = worker.indexOf("\nasync function k10PredictValidationSample", sampleStart);
+if (segmentStart >= 0 && segmentEnd > segmentStart && sampleStart >= 0 && sampleEnd > sampleStart) {
+  try {
+    const sampleFunction = new Function(worker.slice(segmentStart, segmentEnd) + "\n" + worker.slice(sampleStart, sampleEnd) + "; return k10ValidationSample;")();
+    const source = "ITEM 1. BUSINESS\n\nWe monitor supplier delivery performance and identify emerging risks in the global supply chain. We adjust sourcing plans when demand changes.\n\nOur distribution network provides access to multiple regional warehouses and transport providers. We can reallocate capacity quickly when disruption occurs.\n\nITEM 1A. RISK FACTORS\n\nSupplier interruptions may delay production and increase costs. We review alternate suppliers and forecast material needs.";
+    const mock = { DB: { prepare(sql) { return { bind() { return this; }, async first() { if (sql.includes("FROM filings f JOIN companies")) return { accession_number: "0001104659-26-138268", form_type: "10-K", report_date: "2026-11-01", filing_date: "2026-12-17", company_name: "Deere & Co", ticker: "DE" }; if (sql.includes("FROM dictionary_registry")) return { dictionary_version: "sca-alertness-v1", dimension: "Alertness", seed_terms_json: '["monitor"]', expanded_terms_json: '["identify"]' }; return null; }, async all() { return { results: [{ text_content: source }] }; } }; } } };
+    const randomA = await sampleFunction(mock, { accessionNumber: "0001104659-26-138268", dimension: "Alertness", limit: 3, seed: "test-seed" });
+    const randomB = await sampleFunction(mock, { accessionNumber: "0001104659-26-138268", dimension: "Alertness", limit: 3, seed: "test-seed" });
+    const hybrid = await sampleFunction(mock, { accessionNumber: "0001104659-26-138268", dimension: "Alertness", dictionaryVersion: "sca-alertness-v1", limit: 4, seed: "test-seed" });
+    check(randomA.sample_size === 3 && randomA.sentences.map(x => x.sentence_id).join("|") === randomB.sentences.map(x => x.sentence_id).join("|"), "sentence sampling must be deterministic for a fixed seed");
+    check(hybrid.candidate_sample_size === 2 && hybrid.noncandidate_sample_size === 2 && hybrid.sentences.some(x => x.stratum === "dictionary_candidate") && hybrid.sentences.some(x => x.stratum === "random_non_candidate"), "dictionary sampling must include both candidate and random non-candidate strata");
+  } catch (error) { failures.push("reproducible sampling test: " + error.message); }
+} else { failures.push("validation sampling function not found for tests"); }
+
+const agreementStart = worker.indexOf("async function k10InterRaterAgreement(env){");
+const agreementEnd = worker.indexOf("\nfunction k10Cosine", agreementStart);
+if (agreementStart >= 0 && agreementEnd > agreementStart) {
+  try {
+    const agreementFunction = new Function(worker.slice(agreementStart, agreementEnd) + "; return k10InterRaterAgreement;")();
+    const rows = [
+      { accession_number: "a", unit_id: "s1", dimension: "Alertness", annotator_id: "r1", label: "present" },
+      { accession_number: "a", unit_id: "s1", dimension: "Alertness", annotator_id: "r2", label: "present" },
+      { accession_number: "a", unit_id: "s2", dimension: "Alertness", annotator_id: "r1", label: "present" },
+      { accession_number: "a", unit_id: "s2", dimension: "Alertness", annotator_id: "r2", label: "absent_in_text" }
+    ];
+    const result = await agreementFunction({ DB: { prepare() { return { async all() { return { results: rows }; } }; } } });
+    check(result.pairwise.length === 1 && result.pairwise[0].cohens_kappa === 0, "pairwise Cohen kappa must match the nominal example");
+    check(result.krippendorff_alpha_nominal.value === 0 && result.krippendorff_alpha_nominal.multiply_rated_units === 2, "nominal Krippendorff alpha must match the multi-rater example");
+  } catch (error) { failures.push("inter-rater reliability test: " + error.message); }
+}
+
 check(schema.includes("sample_split TEXT NOT NULL DEFAULT 'unassigned'") && migration7.includes("ALTER TABLE validation_annotations ADD COLUMN sample_split"), "validation annotations must carry a preassigned development/holdout split");
 check(worker.includes("sample_split='holdout'") && worker.includes("sample_split=?"), "model validation must be holdout-only and dictionary evaluation split-aware");
 check(worker.includes("adjudication requires two independent annotators and a separate adjudicator id"), "gold adjudication must require independent annotations first");
