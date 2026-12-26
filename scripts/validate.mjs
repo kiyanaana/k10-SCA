@@ -15,6 +15,7 @@ const migration6 = read("cloudflare/migrations/0006_blinded_validation_predictio
 const migration7 = read("cloudflare/migrations/0007_validation_sample_splits.sql");
 const migration8 = read("cloudflare/migrations/0008_unique_annotation_raters.sql");
 const migration9 = read("cloudflare/migrations/0009_annotation_sampling_provenance.sql");
+const migration10 = read("cloudflare/migrations/0010_industry_enrichment_jobs.sql");
 
 const failures = [];
 const check = (condition, message) => {
@@ -174,6 +175,8 @@ check(worker.includes("sample_split='holdout'") && worker.includes("sample_split
 check(worker.includes("adjudication requires two independent annotators and a separate adjudicator id"), "gold adjudication must require independent annotations first");
 check(schema.includes("idx_annotation_unique_rater") && migration8.includes("CREATE UNIQUE INDEX IF NOT EXISTS idx_annotation_unique_rater") && worker.includes("all filings from the same company must remain in one sample split"), "validation must prevent rater duplicates and company-level split leakage");
 check(schema.includes("sampling_design_json TEXT NOT NULL DEFAULT") && migration9.includes("ALTER TABLE validation_annotations ADD COLUMN sampling_seed"), "annotations must retain reproducible sampling provenance");
+check(schema.includes("CREATE TABLE IF NOT EXISTS industry_enrichment_jobs") && migration10.includes("CREATE TABLE IF NOT EXISTS industry_enrichment_jobs"), "SIC enrichment must use a persistent retry queue");
+check(worker.includes("k10EnrichIndustryBatch(env, 20)") && worker.includes("/api/industry/enrich/retry-failed"), "scheduled SIC enrichment must be bounded and support failed-job recovery");
 if (failures.length) {
   console.error("k10 validation failed:");
   for (const failure of failures) console.error(`- ${failure}`);

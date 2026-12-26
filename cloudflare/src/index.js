@@ -509,33 +509,31 @@ async function k10SyncIndustryUniverse(env){
 }
 async function k10EnrichIndustryBatch(env,limit=30){
  if(!env.DB)return {processed:0,pending:0};
- const todo=await env.DB.prepare("SELECT cik,ticker,company_name FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='') ORDER BY cik LIMIT ?").bind(limit).all();
- const rows=todo.results||[];if(!rows.length)return {processed:0,pending:0,complete:true};
+ const now=new Date().toISOString(),batchLimit=Math.min(50,Math.max(1,Number(limit)||30));
+ const todo=await env.DB.prepare("SELECT c.cik,c.ticker,c.company_name,COALESCE(j.attempt_count,0) attempt_count,COALESCE(j.max_attempts,5) max_attempts,j.status job_status,j.locked_at FROM companies c LEFT JOIN industry_enrichment_jobs j ON j.cik=c.cik WHERE c.ticker IS NOT NULL AND (c.sic_code IS NULL OR c.sic_code='' OR c.sic_code='unknown') AND (j.cik IS NULL OR (j.status IN ('queued','failed') AND j.attempt_count<j.max_attempts AND (j.next_retry_at IS NULL OR j.next_retry_at<=?)) OR (j.status='running' AND j.attempt_count<j.max_attempts AND julianday(COALESCE(j.locked_at,j.updated_at,j.created_at))<julianday('now','-30 minutes'))) ORDER BY CASE WHEN j.cik IS NULL THEN 0 ELSE 1 END,c.cik LIMIT ?").bind(now,batchLimit).all();
+ const rows=todo.results||[];if(!rows.length){const pending=await env.DB.prepare("SELECT COUNT(*) n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();return {processed:0,pending:Number(pending?.n||0),complete:!Number(pending?.n||0)};}
  const outcomes=await k10Pool(rows,4,async company=>{
+  const attempt=Number(company.attempt_count||0)+1,maxAttempts=Number(company.max_attempts||5),started=new Date().toISOString();
+  const claim=await env.DB.prepare("INSERT INTO industry_enrichment_jobs (cik,status,attempt_count,max_attempts,last_attempt_at,locked_at,created_at,updated_at) VALUES (?,'running',?,5,?,?,?,?) ON CONFLICT(cik) DO UPDATE SET status='running',attempt_count=excluded.attempt_count,last_attempt_at=excluded.last_attempt_at,locked_at=excluded.locked_at,updated_at=excluded.updated_at WHERE (industry_enrichment_jobs.status IN ('queued','failed') AND industry_enrichment_jobs.attempt_count<industry_enrichment_jobs.max_attempts AND (industry_enrichment_jobs.next_retry_at IS NULL OR industry_enrichment_jobs.next_retry_at<=excluded.last_attempt_at)) OR (industry_enrichment_jobs.status='running' AND industry_enrichment_jobs.attempt_count<industry_enrichment_jobs.max_attempts AND julianday(COALESCE(industry_enrichment_jobs.locked_at,industry_enrichment_jobs.updated_at,industry_enrichment_jobs.created_at))<julianday('now','-30 minutes'))").bind(company.cik,attempt,started,started,started,started).run();
+  if(Number(claim.meta?.changes||0)===0)return {cik:company.cik,status:"skipped_locked"};
   try{
-   const sub=await cachedSecJson(SEC_DATA+"/submissions/CIK"+company.cik+".json",env,86400);
-   const rawSic=String(sub.sic||"").trim(),normalizedSic=rawSic.replace(/^0+(?=\d)/,""),sic=/^\d{3,4}$/.test(normalizedSic)?normalizedSic:"",description=String(sub.sicDescription||"").trim();
-   const catalog=sic?await env.DB.prepare("SELECT industry_name FROM industry_groups WHERE classification_system='sec_sic' AND classification_code=?").bind(sic).first():null;
-   const industry=sic?catalog?.industry_name||description||"unlisted sic code":"unclassified";
-   const now=new Date().toISOString();
-   const statements=[env.DB.prepare("UPDATE companies SET sic_code=?,industry=?,sic_division=?,updated_at=? WHERE cik=?").bind(sic||"unknown",industry,k10SicDivision(sic),now,company.cik)];
-   if(sic){
-    const industryId="sic-"+sic;
-    statements.push(env.DB.prepare("INSERT OR IGNORE INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?)").bind(industryId,industry,"sec_sic",sic,k10SicDivision(sic)));
-    statements.push(env.DB.prepare("INSERT OR IGNORE INTO company_industries (cik,industry_id,assignment_source,effective_from) VALUES (?,?,?,?)").bind(company.cik,industryId,"sec_submissions_sic",now.slice(0,10)));
-   }
-   const latest=filingRecords(sub).filter(f=>f.form==="10-K").sort((a,b)=>String(b.filingDate||"").localeCompare(String(a.filingDate||"")))[0];
-   if(latest?.accessionNumber){
-    const accession=latest.accessionNumber,doc=latest.primaryDocument||"";
-    const url=doc?SEC_ARCHIVES+"/"+Number(company.cik)+"/"+accession.replace(/-/g,"")+"/"+doc:"";
-    statements.push(env.DB.prepare("INSERT INTO filings (accession_number,cik,form_type,filing_date,report_date,primary_document,sec_document_url,retrieval_status,updated_at) VALUES (?,?,?,?,?,?,?,'metadata_only',?) ON CONFLICT(accession_number) DO UPDATE SET primary_document=excluded.primary_document,sec_document_url=excluded.sec_document_url,updated_at=excluded.updated_at").bind(accession,company.cik,latest.form,latest.filingDate||now.slice(0,10),latest.reportDate||null,doc,url,now));
-   }
+   const sub=await cachedSecJson(SEC_DATA+"/submissions/CIK"+company.cik+".json",env,86400),rawSic=String(sub.sic||"").trim(),normalizedSic=rawSic.replace(/^0+(?=\d)/,""),sic=/^\d{3,4}$/.test(normalizedSic)?normalizedSic:"",description=String(sub.sicDescription||"").trim();
+   const catalog=sic?await env.DB.prepare("SELECT industry_name FROM industry_groups WHERE classification_system='sec_sic' AND classification_code=?").bind(sic).first():null,industry=sic?catalog?.industry_name||description||"unlisted sic code":"unclassified",done=new Date().toISOString();
+   const statements=[env.DB.prepare("UPDATE companies SET sic_code=?,industry=?,sic_division=?,updated_at=? WHERE cik=?").bind(sic||"unknown",industry,k10SicDivision(sic),done,company.cik)];
+   if(sic){const industryId="sic-"+sic;statements.push(env.DB.prepare("INSERT OR IGNORE INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?)").bind(industryId,industry,"sec_sic",sic,k10SicDivision(sic)));statements.push(env.DB.prepare("INSERT OR IGNORE INTO company_industries (cik,industry_id,assignment_source,effective_from) VALUES (?,?,?,?)").bind(company.cik,industryId,"sec_submissions_sic",done.slice(0,10)));}
+   const latest=filingRecords(sub).filter(f=>f.form==="10-K").sort((x,y)=>String(y.filingDate||"").localeCompare(String(x.filingDate||"")))[0];
+   if(latest?.accessionNumber){const accession=latest.accessionNumber,doc=latest.primaryDocument||"",url=doc?SEC_ARCHIVES+"/"+Number(company.cik)+"/"+accession.replace(/-/g,"")+"/"+doc:"";statements.push(env.DB.prepare("INSERT INTO filings (accession_number,cik,form_type,filing_date,report_date,primary_document,sec_document_url,retrieval_status,updated_at) VALUES (?,?,?,?,?,?,?,'metadata_only',?) ON CONFLICT(accession_number) DO UPDATE SET primary_document=excluded.primary_document,sec_document_url=excluded.sec_document_url,updated_at=excluded.updated_at").bind(accession,company.cik,latest.form,latest.filingDate||done.slice(0,10),latest.reportDate||null,doc,url,done));}
+   statements.push(env.DB.prepare("UPDATE industry_enrichment_jobs SET status=?,next_retry_at=NULL,locked_at=NULL,last_error=NULL,updated_at=? WHERE cik=?").bind(sic?"completed":"no_sic",done,company.cik));
    await env.DB.batch(statements);
-   return {cik:company.cik,status:sic?"classified":"no_sic",sic,industry};
-  }catch(error){return {cik:company.cik,status:"error",error:error.message||"sec lookup failed"};}
+   return {cik:company.cik,status:sic?"classified":"no_sic",sic,industry,attempt};
+  }catch(error){
+   const failedAt=new Date().toISOString(),retry=attempt<maxAttempts,next=retry?new Date(Date.now()+Math.min(1440,15*Math.pow(2,attempt-1))*60000).toISOString():null;
+   await env.DB.prepare("UPDATE industry_enrichment_jobs SET status=?,next_retry_at=?,locked_at=NULL,last_error=?,updated_at=? WHERE cik=?").bind(retry?"failed":"exhausted",next,String(error.message||"sec lookup failed").slice(0,1200),failedAt,company.cik).run();
+   return {cik:company.cik,status:retry?"retry_scheduled":"exhausted",attempt,error:String(error.message||"sec lookup failed").slice(0,300),retry_at:next};
+  }
  });
- const pending=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
- return {processed:outcomes.length,classified:outcomes.filter(x=>x.status==="classified").length,errors:outcomes.filter(x=>x.status==="error").length,pending:Number(pending?.n||0),outcomes};
+ const pending=await env.DB.prepare("SELECT COUNT(*) n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first(),states=await env.DB.prepare("SELECT status,COUNT(*) total FROM industry_enrichment_jobs GROUP BY status").all();
+ return {processed:outcomes.filter(x=>x.status!=="skipped_locked").length,classified:outcomes.filter(x=>x.status==="classified").length,no_sic:outcomes.filter(x=>x.status==="no_sic").length,errors:outcomes.filter(x=>x.status==="retry_scheduled"||x.status==="exhausted").length,retries_scheduled:outcomes.filter(x=>x.status==="retry_scheduled").length,pending:Number(pending?.n||0),queue:states.results||[],outcomes};
 }
 async function k10GicsTree(env){
  if(!env.DB)return {nodes:[],levels:[],metadata:null};
@@ -804,9 +802,9 @@ async function k10ResearchValidation(env){
 }
 
 async function k10ResearchQuality(env){
- const [c,f,a,e,j,o]=await Promise.all([env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN ticker IS NULL OR ticker='' THEN 1 ELSE 0 END) no_ticker,SUM(CASE WHEN sic_code IS NULL OR sic_code='' OR sic_code='unknown' THEN 1 ELSE 0 END) no_sic FROM companies").first(),env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN primary_document IS NULL OR primary_document='' THEN 1 ELSE 0 END) no_primary_doc,SUM(CASE WHEN retrieval_status='metadata_only' THEN 1 ELSE 0 END) metadata_only,SUM(CASE WHEN content_sha256 IS NULL THEN 1 ELSE 0 END) no_hash FROM filings").first(),env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN model_version IS NULL OR model_version='' THEN 1 ELSE 0 END) no_model_version,SUM(CASE WHEN framework_version IS NULL OR framework_version='' THEN 1 ELSE 0 END) no_framework_version FROM analyses").first(),env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN confidence IS NULL THEN 1 ELSE 0 END) no_confidence FROM evidence_passages").first(),env.DB.prepare("SELECT status,COUNT(*) total FROM analysis_jobs GROUP BY status").all(),env.DB.prepare("SELECT COUNT(*) n FROM filings f LEFT JOIN companies c ON c.cik=f.cik WHERE c.cik IS NULL").first()]);
+ const [c,f,a,e,j,o,industryJobs]=await Promise.all([env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN ticker IS NULL OR ticker='' THEN 1 ELSE 0 END) no_ticker,SUM(CASE WHEN sic_code IS NULL OR sic_code='' OR sic_code='unknown' THEN 1 ELSE 0 END) no_sic FROM companies").first(),env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN primary_document IS NULL OR primary_document='' THEN 1 ELSE 0 END) no_primary_doc,SUM(CASE WHEN retrieval_status='metadata_only' THEN 1 ELSE 0 END) metadata_only,SUM(CASE WHEN content_sha256 IS NULL THEN 1 ELSE 0 END) no_hash FROM filings").first(),env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN model_version IS NULL OR model_version='' THEN 1 ELSE 0 END) no_model_version,SUM(CASE WHEN framework_version IS NULL OR framework_version='' THEN 1 ELSE 0 END) no_framework_version FROM analyses").first(),env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN confidence IS NULL THEN 1 ELSE 0 END) no_confidence FROM evidence_passages").first(),env.DB.prepare("SELECT status,COUNT(*) total FROM analysis_jobs GROUP BY status").all(),env.DB.prepare("SELECT COUNT(*) n FROM filings f LEFT JOIN companies c ON c.cik=f.cik WHERE c.cik IS NULL").first(),env.DB.prepare("SELECT status,COUNT(*) total,MIN(next_retry_at) next_retry_at FROM industry_enrichment_jobs GROUP BY status").all()]);
  const vals=[["ticker coverage",+(c?.no_ticker||0),"missing tickers"],["sic coverage",+(c?.no_sic||0),"unclassified companies"],["filing text",+(f?.metadata_only||0),"metadata-only filings"],["model provenance",+(a?.no_model_version||0),"analyses missing model version"],["framework provenance",+(a?.no_framework_version||0),"analyses missing framework version"],["evidence confidence",+(e?.no_confidence||0),"passages missing confidence"],["orphan filings",+(o?.n||0),"filings without company"]];
- return {companies:c||{},filings:f||{},analyses:a||{},evidence:e||{},jobs:j.results||[],checks:vals.map((x,i)=>({label:x[0],count:x[1],description:x[2],status:i===6?(x[1]?"fail":"pass"):(x[1]?"warning":"pass")}))};
+ return {companies:c||{},filings:f||{},analyses:a||{},evidence:e||{},jobs:j.results||[],industry_enrichment_jobs:industryJobs.results||[],checks:vals.map((x,i)=>({label:x[0],count:x[1],description:x[2],status:i===6?(x[1]?"fail":"pass"):(x[1]?"warning":"pass")}))};
 }
 async function k10Audit(env,type,entity,id,details){await env.DB.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"user",type,entity,id||null,JSON.stringify(details||{}),new Date().toISOString()).run();}
 async function k10EnqueueAnalysisJob(env,b){
@@ -880,6 +878,7 @@ async function route(request, env) {
   if(request.method==="GET"&&url.pathname==="/api/industry/gics")return json(await k10GicsOverview(env));
   if(request.method==="GET"&&url.pathname==="/api/industry/gics/tree")return json(await k10GicsTree(env));
   if(request.method==="POST"&&url.pathname==="/api/industry/enrich"){const limit=Math.min(50,Math.max(1,Number(url.searchParams.get("limit")||30)));return json(await k10EnrichIndustryBatch(env,limit));}
+  if(request.method==="POST"&&url.pathname==="/api/industry/enrich/retry-failed"){const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||30))),now=new Date().toISOString(),r=await env.DB.prepare("UPDATE industry_enrichment_jobs SET status='queued',attempt_count=0,next_retry_at=NULL,locked_at=NULL,last_error=NULL,updated_at=? WHERE cik IN (SELECT cik FROM industry_enrichment_jobs WHERE status IN ('failed','exhausted') ORDER BY updated_at LIMIT ?)").bind(now,limit).run();return json({requeued:Number(r.meta?.changes||0),limit});}
   if(request.method==="GET"&&url.pathname==="/api/industries")return json(await k10IndustryOverview(env));
   if(request.method==="GET"&&url.pathname==="/api/industry/companies"){const sic=url.searchParams.get("sic")||"all",limit=Math.min(200,Math.max(1,Number(url.searchParams.get("limit")||100))),offset=Math.max(0,Number(url.searchParams.get("offset")||0));return json(await k10IndustryCompanies(env,sic,limit,offset));}
 
@@ -1001,7 +1000,7 @@ export default {
       const catalogResult = catalogCount !== 444 ? await k10SyncSicCatalog(env) : null;
       const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
       const pendingCount = Number(pending?.n || 0);
-      const enrichment = pendingCount ? await k10EnrichIndustryBatch(env, 100) : { processed: 0, pending: 0, complete: true };
+      const enrichment = pendingCount ? await k10EnrichIndustryBatch(env, 20) : { processed: 0, pending: 0, complete: true };
       const details = { cron: controller.cron || null, universe_sync: universeSync, catalog_count: catalogResult?.sic_code_count ?? catalogCount, enrichment, analysis_jobs: analysisJobs };
       await env.DB.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","scheduled_industry_refresh","industry_universe","sec_ticker_directory",JSON.stringify(details),new Date().toISOString()).run();
     })().catch(async (err) => {
