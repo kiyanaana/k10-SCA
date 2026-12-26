@@ -117,6 +117,22 @@ check(worker.includes('sentence_sha256') && worker.includes("task_name='validati
 check(!worker.includes('prediction_count>0&&o.score>=threshold'), "model evaluation must not treat sparse evidence discovery as exhaustive sentence classification");
 
 check(worker.includes("new Intl.Segmenter") && worker.includes("paragraph-aware-sentence-v2") && worker.includes("paragraphTags"), "document extraction must preserve paragraph-aware segmentation provenance");
+const segmentStart = worker.indexOf("function k10SegmentDocument(");
+const segmentEnd = worker.indexOf("\\nfunction k10ParseJson", segmentStart);
+if (segmentStart >= 0 && segmentEnd > segmentStart) {
+  try {
+    const segmentDocument = new Function(worker.slice(segmentStart, segmentEnd) + "; return k10SegmentDocument;")();
+    const sample = "ITEM 1. BUSINESS\\n\\nWe monitor supplier lead times, e.g. 3.5 days. We update forecasts rapidly.\\nWe can redirect capacity across facilities.\\n\\nITEM 1A. RISK FACTORS\\n\\nA disruption may delay inbound materials.";
+    const parsed = segmentDocument(sample);
+    const units = parsed.chunks.flatMap((chunk) => chunk.units);
+    check(parsed.paragraphs === 2, "segmenter must preserve paragraph-like source blocks");
+    check(units.length === 4, "segmenter must not split common abbreviations or decimal numbers");
+    check(units.some((unit) => unit.text.includes("e.g. 3.5 days")), "segmenter must preserve e.g. and decimal expressions");
+    check(new Set(units.map((unit) => unit.paragraph_id)).size === 2, "sentence ids must retain parent block identifiers");
+    check(!units.some((unit) => unit.text.includes("ITEM 1.")), "item headings must be section metadata, not evidence sentences");
+  } catch (error) { failures.push("paragraph-aware segmenter test: " + error.message); }
+} else { failures.push("paragraph-aware segmenter function not found for tests"); }
+
 if (failures.length) {
   console.error("k10 validation failed:");
   for (const failure of failures) console.error(`- ${failure}`);
