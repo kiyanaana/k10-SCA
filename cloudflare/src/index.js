@@ -762,6 +762,16 @@ export default {
     }));
   },
   async fetch(request, env) {
+    const requestUrl = new URL(request.url);
+    if (request.method === "GET" && requestUrl.pathname === "/health") {
+      try {
+        if (!env.DB) return json({ status: "degraded", database: "not_configured" }, 503);
+        await env.DB.prepare("SELECT 1 AS ok").first();
+        return json({ status: "ok", database: "ok" });
+      } catch {
+        return json({ status: "degraded", database: "unavailable" }, 503);
+      }
+    }
     const auth = authorized(request, env);
     if (!auth.ok) {
       if (auth.status === 401) return new Response("Authentication required.", {
