@@ -25,6 +25,7 @@ The current Worker already exposes the six-module full-text analysis endpoint an
 - Filing text can be retrieved on demand.
 - SEC filing analysis runs through the existing six-module analysis engine.
 - The workspace provides company search, filing library, module workspaces, methodology/source pages, a saved-analysis register, and a basic evidence comparison view.
+- The industry benchmark indexes the SEC company-ticker directory, classifies ticker-listed issuers using SIC metadata from SEC submissions, and displays industry-filtered company matrices across the six modules. The first release does not include SEC filers absent from the ticker directory. SIC enrichment is user-triggered in bounded batches; full-text retrieval and AI analysis remain opt-in.
 - User-upload endpoint accepts HTML, HTM, and TXT reports for analysis.
 - SEC analyses, module results, and evidence passages are wired to persist in the existing D1 database; the workspace history endpoint reads normalized module records from D1.
 - User uploads are processed in memory and their analysis is retained only in browser local storage. Uploaded source files are not persisted.
