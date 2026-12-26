@@ -55,3 +55,7 @@ the laboratory presents alertness, accessibility, decisiveness, swiftness, and f
 ## sic enrichment operations
 
 sec sic enrichment is now tracked in a persistent per-company queue. scheduled batches are bounded to 20 companies, run with four concurrent lookups, and record attempt count, last error, lock time, and next retry time. transient failures use exponential backoff up to five attempts; companies with no reported sic are marked `no_sic` rather than retried indefinitely. administrators can requeue failed or exhausted lookups from the system administration page. this queue is separate from the 10-k analysis queue.
+
+## production observability
+
+production Worker logs are enabled at 100% head sampling for operational events, with traces enabled at 1% sampling to keep routine tracing overhead bounded. use structured event records and error severity for diagnosis; never log credentials, authorization headers, or filing text contents.

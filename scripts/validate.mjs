@@ -69,6 +69,7 @@ for (const [index, match] of scripts.entries()) {
 }
 
 check(production.name === "k10-edgar", "production Worker name must remain k10-edgar");
+check(production.observability?.enabled === true && production.observability?.logs?.enabled === true && production.observability?.traces?.enabled === true, "production observability logs and traces must be enabled");
 check(staging.name === "k10-edgar-staging", "staging must use a separate Worker name");
 check(production.name !== staging.name, "production and staging Worker names must differ");
 check(production.ai?.binding === "AI", "production config must retain the AI binding");

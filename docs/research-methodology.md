@@ -210,3 +210,7 @@ the initial pipeline smoke cohort is a purposive cross-division sample of the la
 - division g, flanigan's enterprises (bdl), report date 2026-10-03, accession 0001174947-26-001052.
 
 this cohort tests sec retrieval, html extraction, paragraph-aware segmentation, evidence persistence, and dimension-level output across different filing contexts. it is not a representative industry sample, a model-validation set, or evidence that the five firms are more or less agile. results must be interpreted only as a technical pipeline pilot. all five filings have been placed in the persistent analysis queue.
+
+## analysis engine release note
+
+analysis engine version `k10-sec-alpha-8-missing-module-retry` retries an omitted module assessment using a reduced, explicit module list. a module that remains unassessed after retry is not silently assigned an empty result; the analysis fails visibly and follows the job retry policy. this is a completeness safeguard, not evidence of classifier accuracy.
