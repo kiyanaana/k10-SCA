@@ -177,6 +177,7 @@ check(schema.includes("idx_annotation_unique_rater") && migration8.includes("CRE
 check(schema.includes("sampling_design_json TEXT NOT NULL DEFAULT") && migration9.includes("ALTER TABLE validation_annotations ADD COLUMN sampling_seed"), "annotations must retain reproducible sampling provenance");
 check(schema.includes("CREATE TABLE IF NOT EXISTS industry_enrichment_jobs") && migration10.includes("CREATE TABLE IF NOT EXISTS industry_enrichment_jobs"), "SIC enrichment must use a persistent retry queue");
 check(worker.includes("k10EnrichIndustryBatch(env, 20)") && worker.includes("/api/industry/enrich/retry-failed"), "scheduled SIC enrichment must be bounded and support failed-job recovery");
+check(worker.includes('skipped:"active_analysis_job"') && worker.includes("active_jobs:Number(active.n)"), "analysis queue must limit concurrent full-filing model jobs");
 if (failures.length) {
   console.error("k10 validation failed:");
   for (const failure of failures) console.error(`- ${failure}`);
