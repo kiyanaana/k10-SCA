@@ -192,8 +192,10 @@ if (missingHelperStart >= 0 && missingHelperEnd > missingHelperStart) {
   try {
     const missingIds = new Function(worker.slice(missingHelperStart, missingHelperEnd) + "; return {missing:k10MissingModuleIds,list:k10AssessmentList};")();
     const requested = [{ id: "finance", name: "Finance" }, { id: "procurement", name: "Supply Chain Structure & Procurement" }, { id: "risk", name: "Risk" }];
-    const singular = missingIds.list({ assessment: { module_id: "procurement", module_name: "Supply Chain Structure & Procurement" } });
+    const singular = missingIds.list({ assessment: { module_id: "procurement", module_name: "Supply Chain Structure & Procurement" } }, requested);
     check(singular.length === 1 && singular[0].module_id === "procurement", "parser must normalize a singular assessment response");
+    const keyed = missingIds.list({ finance: { relevant: false }, procurement: { relevant: true }, risk: { relevant: false } }, requested);
+    check(keyed.length === 3 && keyed.every((item, index) => item.module_id === ["finance","procurement","risk"][index]), "parser must normalize module-keyed JSON responses");
     const missing = missingIds.missing({ assessments: [{ module_id: "finance" }, { module_id: "wrong-id", module_name: "Supply Chain Structure & Procurement" }, { module_id: "risk" }] }, requested);
     check(missing.length === 0, "missing-module detector must resolve exact module-name fallback");
     const trulyMissing = missingIds.missing({ assessments: [{ module_id: "finance" }, { module_id: "risk" }] }, requested);

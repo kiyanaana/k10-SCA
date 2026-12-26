@@ -229,3 +229,7 @@ if a chunk-module assessment remains absent after two targeted retries, the engi
 ## model output configuration
 
 the glm-4.7-flash engine is called in json mode with thinking disabled for chunk-level structured extraction. a production smoke test showed that reasoning mode can consume the token budget and return `content: null` with only a reasoning field, which is not a valid structured assessment. the parser accepts both plural `assessments` and singular `assessment` objects. this improves output reliability; it is not evidence of classifier validity.
+
+## structured response normalization
+
+inference smoke testing found that glm-4.7-flash may return a module-keyed json object rather than an `assessments` array, even when json mode is active. the parser now normalizes array, singular-object, and module-keyed response envelopes into the same internal assessment representation. the engine also accepts the model's `short_rationale` field as a rationale source. this is a response-format compatibility fix, not a change to the theoretical construct definitions.
