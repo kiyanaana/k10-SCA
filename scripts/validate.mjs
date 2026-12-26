@@ -181,7 +181,7 @@ check(worker.includes("k10EnrichIndustryBatch(env, 20)") && worker.includes("/ap
 check(worker.includes('skipped:"active_analysis_job"') && worker.includes("active_jobs:Number(active.n)"), "analysis queue must limit concurrent full-filing model jobs");
 check(worker.includes("STRICT SINGLE-PURPOSE MODULE COMPLETION") && worker.includes("k10MissingModuleIds") && worker.includes("after two targeted retries"), "full-text analysis must retry omitted module assessments and never silently mark omissions as reviewed");
 
-const missingHelperStart = worker.indexOf("function k10MissingModuleIds(");
+const missingHelperStart = worker.indexOf("function k10AssessmentModuleId(");
 const missingHelperEnd = worker.indexOf("\nasync function k10Analyze", missingHelperStart);
 if (missingHelperStart >= 0 && missingHelperEnd > missingHelperStart) {
   try {
