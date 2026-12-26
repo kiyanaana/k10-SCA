@@ -158,6 +158,8 @@ CREATE TABLE IF NOT EXISTS evidence_passages (
   module_id TEXT NOT NULL,
   chunk_id TEXT,
   paragraph_id TEXT,
+  sentence_id TEXT,
+  sentence_index INTEGER,
   source_section TEXT,
   quote TEXT NOT NULL,
   topic TEXT,
@@ -197,8 +199,10 @@ CREATE INDEX IF NOT EXISTS idx_analysis_jobs_status ON analysis_jobs(status, cre
 
 CREATE TABLE IF NOT EXISTS model_registry (model_version TEXT PRIMARY KEY, model_name TEXT NOT NULL, task_name TEXT NOT NULL, framework_version TEXT, configuration_json TEXT NOT NULL DEFAULT '{}', artifact_sha256 TEXT, is_active INTEGER NOT NULL DEFAULT 0, validation_status TEXT NOT NULL DEFAULT 'not_validated', notes TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS validation_runs (run_id TEXT PRIMARY KEY, model_version TEXT, framework_version TEXT, benchmark_name TEXT NOT NULL, sample_size INTEGER NOT NULL DEFAULT 0, metrics_json TEXT NOT NULL DEFAULT '{}', robustness_json TEXT NOT NULL DEFAULT '{}', sensitivity_json TEXT NOT NULL DEFAULT '{}', protocol_json TEXT NOT NULL DEFAULT '{}', limitations_json TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS validation_annotations (annotation_id TEXT PRIMARY KEY, accession_number TEXT, paragraph_id TEXT NOT NULL, dimension TEXT NOT NULL, label TEXT NOT NULL, annotator_id TEXT NOT NULL, rationale TEXT,
-  paragraph_text TEXT, adjudicated INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS validation_annotations (annotation_id TEXT PRIMARY KEY, accession_number TEXT, paragraph_id TEXT NOT NULL,
+  sentence_id TEXT, dimension TEXT NOT NULL, label TEXT NOT NULL, annotator_id TEXT NOT NULL, rationale TEXT,
+  paragraph_text TEXT,
+  sentence_text TEXT, adjudicated INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS evidence_embeddings (evidence_id TEXT PRIMARY KEY REFERENCES evidence_passages(evidence_id) ON DELETE CASCADE, embedding_model TEXT NOT NULL, dimensions INTEGER NOT NULL, vector_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS analysis_job_events (event_id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES analysis_jobs(job_id) ON DELETE CASCADE, event_type TEXT NOT NULL, details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_evidence_embeddings_model ON evidence_embeddings(embedding_model);

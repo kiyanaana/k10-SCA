@@ -9,6 +9,8 @@ const worker = read("cloudflare/src/index.js");
 const research = read("cloudflare/public/research.html");
 const migration = read("cloudflare/migrations/0002_research_platform.sql");
 const migration3 = read("cloudflare/migrations/0003_dictionary_validation.sql");
+const migration4 = read("cloudflare/migrations/0004_sentence_level_evidence.sql");
+const migration5 = read("cloudflare/migrations/0005_sentence_text.sql");
 
 const failures = [];
 const check = (condition, message) => {
@@ -97,6 +99,11 @@ check(worker.includes('/api/research/dictionaries') && worker.includes('async fu
 check(worker.includes('/api/research/validation/evaluate-model') && worker.includes('async function k10EvaluateModel'), "model evaluation must calculate metrics from adjudicated labels");
 check(schema.includes('CREATE TABLE IF NOT EXISTS dictionary_registry') && schema.includes('paragraph_text TEXT'), "schema must store versioned dictionaries and annotated source paragraphs");
 check(migration3.includes('ALTER TABLE validation_annotations ADD COLUMN paragraph_text TEXT'), "dictionary validation migration must include paragraph text storage");
+
+check(worker.includes('sentence_id') && worker.includes('sentence_index') && worker.includes('sentences_segmented'), 'text analysis must classify and persist sentence-level evidence');
+check(worker.includes('sentence_text IS NOT NULL') && worker.includes('CAST(sentence_id AS TEXT)=?'), 'validation must align gold labels with exact source sentences');
+check(schema.includes('sentence_id TEXT') && schema.includes('sentence_text TEXT'), 'schema must persist sentence-level evidence and validation text');
+check(migration4.includes('ALTER TABLE evidence_passages ADD COLUMN sentence_id TEXT') && migration5.includes('ALTER TABLE validation_annotations ADD COLUMN sentence_text TEXT'), 'sentence-level migrations must be documented');
 
 if (failures.length) {
   console.error("k10 validation failed:");
