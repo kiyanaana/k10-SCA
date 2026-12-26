@@ -121,3 +121,60 @@ CREATE TABLE IF NOT EXISTS audit_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_events(entity_type, entity_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS industry_groups (
+  industry_id TEXT PRIMARY KEY,
+  industry_name TEXT NOT NULL,
+  classification_system TEXT NOT NULL,
+  classification_code TEXT NOT NULL,
+  parent_code TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(classification_system, classification_code)
+);
+
+CREATE TABLE IF NOT EXISTS company_industries (
+  cik TEXT NOT NULL REFERENCES companies(cik),
+  industry_id TEXT NOT NULL REFERENCES industry_groups(industry_id),
+  assignment_source TEXT NOT NULL,
+  effective_from TEXT NOT NULL,
+  effective_to TEXT,
+  PRIMARY KEY(cik, industry_id, effective_from)
+);
+
+CREATE TABLE IF NOT EXISTS evidence_passages (
+  evidence_id TEXT PRIMARY KEY,
+  analysis_id TEXT NOT NULL REFERENCES analyses(analysis_id) ON DELETE CASCADE,
+  module_id TEXT NOT NULL,
+  chunk_id TEXT,
+  paragraph_id TEXT,
+  source_section TEXT,
+  quote TEXT NOT NULL,
+  topic TEXT,
+  rationale TEXT,
+  evidence_type TEXT NOT NULL,
+  dimension TEXT,
+  tone TEXT,
+  uncertainty TEXT,
+  confidence REAL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS analysis_jobs (
+  job_id TEXT PRIMARY KEY,
+  accession_number TEXT REFERENCES filings(accession_number),
+  source_type TEXT NOT NULL CHECK (source_type IN ('sec','user_upload')),
+  company_name TEXT NOT NULL,
+  ticker TEXT,
+  report_date TEXT,
+  status TEXT NOT NULL DEFAULT 'queued',
+  progress_json TEXT NOT NULL DEFAULT '{}',
+  error_message TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  started_at TEXT,
+  completed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_evidence_analysis ON evidence_passages(analysis_id, module_id);
+CREATE INDEX IF NOT EXISTS idx_industry_classification ON industry_groups(classification_system, classification_code);
+CREATE INDEX IF NOT EXISTS idx_company_industries_effective ON company_industries(cik, effective_from, effective_to);
+CREATE INDEX IF NOT EXISTS idx_analysis_jobs_status ON analysis_jobs(status, created_at);
