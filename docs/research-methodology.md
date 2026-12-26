@@ -19,7 +19,7 @@ the operational definitions are construct anchors, not a claim that the candidat
 ## theoretical foundations
 
 1. gligor, d. m., holcomb, m. c., & stank, t. p. (2013). a multidisciplinary approach to supply chain agility: conceptualization and scale development. *journal of business logistics, 34*(2), 94–108. https://doi.org/10.1111/jbl.12012
-2. rand corporation (2018). *agility as an enabler to supply chain resilience*. rr-2774, especially pp. 41–42. https://www.rand.org/content/dam/rand/pubs/research_reports/RR2700/RR2774/RAND_RR2774.pdf#page=57
+2. rand corporation (2020). *air force nonrated technical training: selected topics to improve efficiency*. rr-2774, part iii, chapter 10, “agility as an enabler to supply chain resilience,” pp. 41–42. https://www.rand.org/content/dam/rand/pubs/research_reports/RR2700/RR2774/RAND_RR2774.pdf#page=57
 3. christopher, m. (2000). the agile supply chain: competing in volatile markets. *industrial marketing management, 29*(1), 37–44. https://doi.org/10.1016/S0019-8501(99)00110-8
 4. sharifi, h., & zhang, z. (1999). a methodology for achieving agility in manufacturing organisations: an introduction. *international journal of production economics, 62*(1–2), 7–22. https://doi.org/10.1016/S0925-5273(98)00217-5
 
