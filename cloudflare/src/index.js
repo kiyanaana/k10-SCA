@@ -628,8 +628,8 @@ async function route(request, env) {
   if(request.method==="GET"&&url.pathname==="/api/analyses"){
    if(!env.DB)return json({analyses:[],persistence:"not_configured"});
    const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||50)));
-   const result=await env.DB.prepare("SELECT analysis_id,accession_number,source_type,company_name,ticker,cik,report_date,analysis_version,status,created_at FROM analyses WHERE source_type='sec' ORDER BY created_at DESC LIMIT ?").bind(limit).all();
-   return json({analyses:result.results||[],persistence:"d1"});
+   const result=await env.DB.prepare("SELECT analysis_id,accession_number,source_type,company_name,ticker,cik,report_date,analysis_version,status,created_at,raw_result_json FROM analyses WHERE source_type='sec' ORDER BY created_at DESC LIMIT ?").bind(limit).all();
+   return json({analyses:(result.results||[]).map(row=>{let analysis=null;try{analysis=JSON.parse(row.raw_result_json)}catch{}return {...row,analysis}}),persistence:"d1"});
   }
   const savedMatch=url.pathname.match(/^\/api\/analyses\/([a-f0-9-]{36})$/i);
   if(request.method==="GET"&&savedMatch){
