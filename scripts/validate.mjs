@@ -34,6 +34,10 @@ check(worker.includes("const SIC_DIVISIONS") && (worker.match(/code:"[A-J]"/g)||
 check(worker.includes("classification_system='gics_sub_industry'") && worker.includes("k10ImportGicsAssignments"), "GICS must remain a separate four-level imported classification");
 check(worker.includes("gics_sub_industry") && html.includes("gicsMappingFile"), "industry matrix must display GICS assignments and provide a mapping import");
 check(html.includes("11") && html.includes("25") && html.includes("74") && html.includes("163"), "GICS hierarchy counts must be visible");
+check(worker.includes("min:100,max:999") && worker.includes("min:9100,max:9729"), "SIC divisions must use published SIC numeric ranges");
+check(worker.includes("codes.some((x,j)=>x.length!==[2,4,6,8][j]"), "GICS import must validate the 2/4/6/8-digit hierarchy");
+check(worker.includes("DELETE FROM company_industries WHERE cik=? AND assignment_source='gics_import'"), "GICS import must version company assignments rather than retain stale active mappings");
+check(html.includes("sec sic") && html.includes("gics"), "industry matrix must distinguish SEC SIC and GICS columns");
 check(html.includes("standard-industrial-classification-sic-code-list") && html.includes("index-resources/gics"), "industry taxonomy must cite official SEC and GICS sources");
 check(worker.includes("filing_text_chunks"), "Worker must read and write cached SEC filing text");
 check(schema.includes("CREATE TABLE IF NOT EXISTS filing_text_chunks"), "schema must include the SEC filing text cache");
