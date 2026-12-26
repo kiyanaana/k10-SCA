@@ -36,6 +36,17 @@ CREATE INDEX IF NOT EXISTS idx_filings_company_date ON filings(cik, report_date 
 CREATE INDEX IF NOT EXISTS idx_filings_form_date ON filings(form_type, filing_date DESC);
 CREATE INDEX IF NOT EXISTS idx_filings_status ON filings(retrieval_status);
 
+CREATE TABLE IF NOT EXISTS filing_text_chunks (
+  accession_number TEXT NOT NULL REFERENCES filings(accession_number) ON DELETE CASCADE,
+  chunk_index INTEGER NOT NULL,
+  text_content TEXT NOT NULL,
+  char_count INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (accession_number, chunk_index)
+);
+
+CREATE INDEX IF NOT EXISTS idx_filing_text_chunks_accession ON filing_text_chunks(accession_number, chunk_index);
+
 CREATE TABLE IF NOT EXISTS analyses (
   analysis_id TEXT PRIMARY KEY,
   accession_number TEXT REFERENCES filings(accession_number),

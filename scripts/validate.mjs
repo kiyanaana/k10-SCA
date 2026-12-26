@@ -22,6 +22,9 @@ const cohortBlock = cohortStart >= 0 && cohortEnd > cohortStart ? worker.slice(c
 check(Boolean(cohortBlock), "Worker must define the preloaded retail cohort");
 check((cohortBlock.match(/{ticker:/g) || []).length === 20, "retail cohort must contain exactly 20 firms");
 check(worker.includes("/api/industries/retail"), "Worker must expose the retail benchmark endpoint");
+check(worker.includes("/api/industry/retail/preload"), "Worker must expose the retail report-text preload endpoint");
+check(worker.includes("filing_text_chunks"), "Worker must read and write cached SEC filing text");
+check(schema.includes("CREATE TABLE IF NOT EXISTS filing_text_chunks"), "schema must include the SEC filing text cache");
 const dashboardStart = worker.indexOf("const DASHBOARD_HTML = ");
 const dashboardEnd = worker.indexOf(";\n\nfunction json", dashboardStart);
 check(dashboardStart >= 0 && dashboardEnd > dashboardStart, "Worker must contain its fallback dashboard");
