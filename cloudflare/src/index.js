@@ -516,6 +516,46 @@ async function k10EnrichIndustryBatch(env,limit=30){
  const pending=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
  return {processed:outcomes.length,classified:outcomes.filter(x=>x.status==="classified").length,errors:outcomes.filter(x=>x.status==="error").length,pending:Number(pending?.n||0),outcomes};
 }
+function k10ParseCsv(text){
+ const rows=[];let row=[],field="",quoted=false;
+ for(let i=0;i<text.length;i++){const ch=text[i],next=text[i+1];if(quoted){if(ch==='"'&&next==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}else if(ch==='"')quoted=true;else if(ch===","){row.push(field.trim());field=""}else if(ch==="\\n"||ch==="\\r"){if(ch==="\\r"&&next==="\\n")i++;row.push(field.trim());field="";if(row.some(v=>v!==""))rows.push(row);row=[]}else field+=ch}
+ row.push(field.trim());if(row.some(v=>v!==""))rows.push(row);
+ if(!rows.length)return [];
+ const headers=rows.shift().map(v=>v.toLowerCase().replace(/[^a-z0-9]+/g,"_"));
+ return rows.map(values=>Object.fromEntries(headers.map((key,i)=>[key,values[i]||""])));
+}
+async function k10ImportGicsAssignments(request,env){
+ if(!env.DB)throw Object.assign(new Error("d1 is not configured."),{status:503});
+ const form=await request.formData(),file=form.get("file");
+ if(!file||typeof file.text!=="function")throw Object.assign(new Error("upload a csv file."),{status:400});
+ if(file.size>2*1024*1024)throw Object.assign(new Error("gics mapping csv must be 2 mb or smaller."),{status:413});
+ const rows=k10ParseCsv(await file.text());
+ if(!rows.length)throw Object.assign(new Error("the csv has no data rows."),{status:400});
+ const required=["cik","sector_code","sector","industry_group_code","industry_group","industry_code","industry","sub_industry_code","sub_industry"];
+ const missing=required.filter(k=>!Object.prototype.hasOwnProperty.call(rows[0],k));
+ if(missing.length)throw Object.assign(new Error("missing csv columns: "+missing.join(", ")),{status:400});
+ let assigned=0,unmatched=0,invalid=0;const now=new Date().toISOString().slice(0,10);
+ for(let i=0;i<rows.length;i+=40){
+  const statements=[];
+  for(const r of rows.slice(i,i+40)){
+   const cik=String(r.cik||"").replace(/\\D/g,"").padStart(10,"0");
+   const codes=[r.sector_code,r.industry_group_code,r.industry_code,r.sub_industry_code].map(x=>String(x||"").trim());
+   const names=[r.sector,r.industry_group,r.industry,r.sub_industry].map(x=>String(x||"").trim());
+   if(!cik||codes.some((x,j)=>!x||!names[j])){invalid++;continue}
+   const company=await env.DB.prepare("SELECT cik FROM companies WHERE cik=?").bind(cik).first();
+   if(!company){unmatched++;continue}
+   const levels=["gics_sector","gics_industry_group","gics_industry","gics_sub_industry"];
+   for(let j=0;j<4;j++){
+    const id="gics-"+codes[j],parent=j?codes[j-1]:null;
+    statements.push(env.DB.prepare("INSERT INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?) ON CONFLICT(classification_system,classification_code) DO UPDATE SET industry_name=excluded.industry_name,parent_code=excluded.parent_code").bind(id,names[j],levels[j],codes[j],parent));
+   }
+   statements.push(env.DB.prepare("INSERT OR IGNORE INTO company_industries (cik,industry_id,assignment_source,effective_from) VALUES (?,?,?,?)").bind(cik,"gics-"+codes[3],"gics_import",now));
+   assigned++;
+  }
+  if(statements.length)await env.DB.batch(statements);
+ }
+ return {rows:rows.length,assigned,unmatched,invalid,source:"user-provided gics mapping csv",note:"gics company classifications must come from an authorized, current source. this import does not infer gics from sic."};
+}
 async function k10IndustryOverview(env){
  if(!env.DB)return {industries:[],total_companies:0,classified:0,pending:0};
  const [totals,industries]=await Promise.all([
@@ -574,6 +614,7 @@ async function route(request, env) {
 
   if(request.method==="POST"&&url.pathname==="/api/industry/universe/sync")return json(await k10SyncIndustryUniverse(env));
   if(request.method==="POST"&&url.pathname==="/api/industry/enrich"){const limit=Math.min(50,Math.max(1,Number(url.searchParams.get("limit")||30)));return json(await k10EnrichIndustryBatch(env,limit));}
+  if(request.method==="POST"&&url.pathname==="/api/industry/gics/import")return json(await k10ImportGicsAssignments(request,env));
   if(request.method==="GET"&&url.pathname==="/api/industries")return json(await k10IndustryOverview(env));
   if(request.method==="GET"&&url.pathname==="/api/industry/companies"){const sic=url.searchParams.get("sic")||"all",limit=Math.min(200,Math.max(1,Number(url.searchParams.get("limit")||100))),offset=Math.max(0,Number(url.searchParams.get("offset")||0));return json(await k10IndustryCompanies(env,sic,limit,offset));}
 
