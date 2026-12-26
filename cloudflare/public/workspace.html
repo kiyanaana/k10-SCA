@@ -54,7 +54,7 @@ MODULES.forEach((m,i)=>{const b=document.createElement("button");b.dataset.page=
 function counts(){const a=saved();$("kReports").textContent=a.length;$("kCompanies").textContent=new Set(a.map(x=>x.ticker||x.company)).size;$("savedCount").textContent=a.length+" records"}
 function overview(){counts();const a=saved();$("recent").innerHTML=a.length?a.slice(0,5).map(x=>'<div class="step"><span class="num">▤</span><div style="flex:1"><b>'+esc(x.company)+' '+esc(x.ticker)+'</b><p>'+esc(x.reportDate||"uploaded")+" · "+esc(x.source)+" · "+esc(x.createdAt.slice(0,10))+'</p></div><button class="btn" data-open="'+esc(x.id)+'">open</button></div>').join(""):'<div class="empty">no reports analyzed yet. search a company and analyze a filing to begin.</div>';$("recent").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openSaved(b.dataset.open))}
 
-let industryData=null,industryRows=[],industryLoading=false;
+let industryData=null,industryRows=[],industryLoading=false,industryOffset=0,industryTotalRows=0;
 async function loadIndustryBenchmark(){
  if(industryLoading)return;industryLoading=true;
  $("industryCompanyMatrix").textContent="retrieving the sec-derived industry directory…";
@@ -86,8 +86,8 @@ async function loadIndustryCompanies(){
  const sic=$("industrySelect").value||"all";
  $("industryCompanyMatrix").textContent="loading companies and linked filing analyses…";
  try{
-  const p=new URLSearchParams({sic,limit:"200",offset:"0"}),r=await fetch("/api/industry/companies?"+p,{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.detail||"industry companies unavailable");
-  industryRows=d.companies||[];
+  const p=new URLSearchParams({sic,limit:"200",offset:String(industryOffset)}),r=await fetch("/api/industry/companies?"+p,{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.detail||"industry companies unavailable");
+  industryRows=d.companies||[];industryTotalRows=Number(d.count||0);
   const q=$("industryCompanySearch").value.trim().toLowerCase();
   const rows=q?industryRows.filter(c=>(c.company_name||"").toLowerCase().includes(q)||(c.ticker||"").toLowerCase().includes(q)):industryRows;
   renderIndustryCompanies(rows,d.count||0);
@@ -95,7 +95,7 @@ async function loadIndustryCompanies(){
 }
 function renderIndustryCompanies(rows,total){
  $("industryCompanyCount").textContent=Number(total).toLocaleString()+" companies in selected industry";
- $("industryRowsLabel").textContent=rows.length+" displayed · "+Number(total).toLocaleString()+" total";
+ $("industryRowsLabel").textContent=(industryOffset+1)+"–"+Math.min(industryOffset+rows.length,Number(total))+" displayed · "+Number(total).toLocaleString()+" total";
  const moduleIds=MODULES.map(m=>m.id);
  $("industryModuleCoverage").innerHTML=MODULES.map(m=>{
   const n=rows.filter(c=>(c.modules||[]).some(x=>x.id===m.id)).length,pct=rows.length?Math.round(n/rows.length*100):0;
@@ -104,6 +104,7 @@ function renderIndustryCompanies(rows,total){
  const status=(c,id)=>{const m=(c.modules||[]).find(x=>x.id===id);return m?'<span class="pill green">'+esc(String(m.evidence_status||"reviewed").replaceAll("_"," "))+' · '+Number(m.findings_count||0)+'</span>':c.analysis_id?'<span class="pill amber">not returned</span>':'<span class="pill">pending</span>'};
  $("industryCompanyMatrix").innerHTML=rows.length?'<div class="table"><table><thead><tr><th>company</th><th>sic</th><th>latest report period</th><th>filing date</th><th>report</th>'+MODULES.map(m=>'<th>'+esc(m.name)+'</th>').join("")+'<th>action</th></tr></thead><tbody>'+rows.map(c=>'<tr><td><b>'+esc(c.company_name)+'</b><br><span class="sub">'+esc(c.ticker||"")+' · cik '+esc(c.cik)+'</span></td><td>'+esc(c.sic_code||"—")+'<br><span class="sub">'+esc(c.industry||"")+'</span></td><td>'+esc(c.report_date||"not indexed")+'</td><td>'+esc(c.filing_date||"—")+'</td><td>'+(c.accession_number?(c.retrieval_status==="stored"?'<span class="pill green">text stored</span>':'<a class="link" href="'+esc(c.sec_document_url||"#")+'" target="_blank" rel="noopener">sec 10-k ↗</a>'):'<span class="pill amber">not found</span>')+'</td>'+MODULES.map(m=>'<td>'+status(c,m.id)+'</td>').join("")+'<td>'+(c.accession_number&&!c.analysis_id?'<button class="btn" data-industry-analyze="'+esc(c.cik)+'">analyze</button>':c.analysis_id?'<span class="pill green">analyzed</span>':'—')+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">no companies match this selection yet. sic enrichment may still be running; refresh the benchmark after the next scheduled batch.</div>';
  $("industryCompanyMatrix").querySelectorAll("[data-industry-analyze]").forEach(b=>b.onclick=()=>runIndustryAnalysis(b.dataset.industryAnalyze,b));
+ if(rows.length||industryOffset>0){const nav=document.createElement("div");nav.style="display:flex;justify-content:space-between;gap:8px;margin-top:12px";nav.innerHTML='<button class="btn" '+(industryOffset===0?'disabled':'')+' id="industryPrev">previous 200</button><button class="btn" '+(industryOffset+200>=Number(total)?'disabled':'')+' id="industryNext">next 200</button>';$("industryCompanyMatrix").append(nav);$("industryPrev").onclick=()=>{industryOffset=Math.max(0,industryOffset-200);loadIndustryCompanies()};$("industryNext").onclick=()=>{industryOffset+=200;loadIndustryCompanies()};}
 }
 async function runIndustryAnalysis(cik,button){
  const c=industryRows.find(x=>x.cik===cik);if(!c?.accession_number)return toast("latest 10-k metadata is not available for this company");
@@ -118,9 +119,9 @@ async function runIndustryAnalysis(cik,button){
 }
 $("syncIndustryUniverse").onclick=syncIndustryUniverse;
 $("refreshIndustry").onclick=loadIndustryBenchmark;
-$("loadIndustryCompanies").onclick=loadIndustryCompanies;
+$("loadIndustryCompanies").onclick=()=>{industryOffset=0;loadIndustryCompanies()};
 $("industryCompanySearch").oninput=()=>renderIndustryCompanies(industryRows.filter(c=>(c.company_name||"").toLowerCase().includes($("industryCompanySearch").value.trim().toLowerCase())||(c.ticker||"").toLowerCase().includes($("industryCompanySearch").value.trim().toLowerCase())),industryRows.length);
-$("industrySelect").onchange=loadIndustryCompanies;
+$("industrySelect").onchange=()=>{industryOffset=0;loadIndustryCompanies()};
 
 function filingRows(items){if(!items.length)return '<div class="empty">no filings found.</div>';return '<div class="table"><table><thead><tr><th>report date</th><th>filing date</th><th>accession</th><th>source</th><th>actions</th></tr></thead><tbody>'+items.map((f,i)=>'<tr><td>'+esc(f.reportDate||"—")+'</td><td>'+esc(f.filingDate||"—")+'</td><td>'+esc(f.accessionNumber)+'</td><td><a class="link" href="'+esc(f.filingUrl||"#")+'" target="_blank" rel="noopener">sec original ↗</a></td><td><button class="btn" data-a="'+i+'">analyze</button> <button class="btn" data-r="'+i+'">retrieve</button></td></tr>').join("")+'</tbody></table></div>'}
 function bindRows(root,items){root.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>analyze(items[+b.dataset.a]));root.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>retrieve(items[+b.dataset.r]))}
