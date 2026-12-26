@@ -11,6 +11,7 @@ const migration = read("cloudflare/migrations/0002_research_platform.sql");
 const migration3 = read("cloudflare/migrations/0003_dictionary_validation.sql");
 const migration4 = read("cloudflare/migrations/0004_sentence_level_evidence.sql");
 const migration5 = read("cloudflare/migrations/0005_sentence_text.sql");
+const migration6 = read("cloudflare/migrations/0006_blinded_validation_predictions.sql");
 
 const failures = [];
 const check = (condition, message) => {
