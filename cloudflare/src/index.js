@@ -748,7 +748,13 @@ export default {
       if (!env.DB) return;
       const indexed = await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL").first();
       const indexedCount = Number(indexed?.n || 0);
-      const universeSync = indexedCount < 1000 ? await k10SyncIndustryUniverse(env) : null;
+      const lastUniverseSync = await env.DB.prepare("SELECT MAX(created_at) AS at FROM audit_events WHERE event_type='sec_ticker_universe_synced'").first();
+      const lastUniverseSyncAt = lastUniverseSync?.at ? Date.parse(lastUniverseSync.at) : 0;
+      const universeSyncDue = indexedCount < 1000 || !lastUniverseSyncAt || Date.now() - lastUniverseSyncAt >= 86400000;
+      const universeSync = universeSyncDue ? await k10SyncIndustryUniverse(env) : null;
+      if (universeSync) {
+        await env.DB.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","sec_ticker_universe_synced","industry_universe","sec_company_ticker_directory",JSON.stringify({ directory_total: universeSync.directory_total, total: universeSync.total, source: "SEC company_tickers.json" }),new Date().toISOString()).run();
+      }
       const catalog = await env.DB.prepare("SELECT COUNT(*) AS n FROM industry_groups WHERE classification_system='sec_sic'").first();
       const catalogCount = Number(catalog?.n || 0);
       const catalogResult = catalogCount !== 444 ? await k10SyncSicCatalog(env) : null;
