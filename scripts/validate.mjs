@@ -14,6 +14,12 @@ const check = (condition, message) => {
 
 const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)];
 check(scripts.length > 0, "workspace must contain an inline script block");
+check(worker.includes("const RESEARCH_REFERENCES = "), "Worker must define a curated research reference register");
+check((worker.match(/"source_type":/g) || []).length >= 30, "research register must include at least 30 categorized sources");
+check(worker.includes("k10-framework-3-research-references"), "framework endpoint must expose the research reference version");
+check(worker.includes("loughran & mcdonald") && worker.includes("gentzkow, kelly & taddy"), "text-method references must include 10-k dictionary and text-as-data foundations");
+check(html.includes('id="referenceCount"') && html.includes('id="referenceModule"') && html.includes("function renderReferences()"), "methodology page must render a searchable, filterable reference library");
+check(!worker.includes("Smyth et al. (2024)") && !worker.includes("Owusu-Berko (2025)"), "remove poorly matched generic citations from module foundations");
 check(html.includes('id="page-industry"'), "workspace must include the industry benchmark page");
 check(html.includes('data-page="industry"'), "workspace must link to the industry benchmark page");
 const cohortStart = worker.indexOf("const RETAIL_COHORT = [");
