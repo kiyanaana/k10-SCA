@@ -745,14 +745,16 @@ export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil((async () => {
       if (!env.DB) return;
+      const indexed = await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL").first();
+      const indexedCount = Number(indexed?.n || 0);
+      const universeSync = indexedCount < 1000 ? await k10SyncIndustryUniverse(env) : null;
       const catalog = await env.DB.prepare("SELECT COUNT(*) AS n FROM industry_groups WHERE classification_system='sec_sic'").first();
       const catalogCount = Number(catalog?.n || 0);
-      let catalogResult = null;
-      if (catalogCount !== 444) catalogResult = await k10SyncSicCatalog(env);
+      const catalogResult = catalogCount !== 444 ? await k10SyncSicCatalog(env) : null;
       const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
       const pendingCount = Number(pending?.n || 0);
       const enrichment = pendingCount ? await k10EnrichIndustryBatch(env, 50) : { processed: 0, pending: 0, complete: true };
-      const details = { cron: controller.cron || null, catalog_count: catalogResult?.sic_code_count ?? catalogCount, enrichment };
+      const details = { cron: controller.cron || null, universe_sync: universeSync, catalog_count: catalogResult?.sic_code_count ?? catalogCount, enrichment };
       await env.DB.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","scheduled_industry_refresh","industry_universe","sec_ticker_directory",JSON.stringify(details),new Date().toISOString()).run();
     })().catch(async (err) => {
       console.error("scheduled industry refresh failed", err);
