@@ -4,7 +4,7 @@ k10 is an ERP-style research and intelligence workspace built around SEC EDGAR c
 
 ## architecture
 
-- **data engine:** SEC company resolution, filing search, source retrieval, filing metadata, and (planned) durable report storage.
+- **data engine:** SEC company resolution, filing search, on-demand source retrieval, filing metadata, and provenance.
 - **analytical engine:** six contextual full-text review modules, traceable evidence, and separate SEC XBRL financial metrics.
 - **workspace:** company directory, filing library, module dashboards, user report uploads, comparisons, methodology, source lineage, and saved analyses.
 
@@ -21,7 +21,7 @@ k10 is an ERP-style research and intelligence workspace built around SEC EDGAR c
 
 The ERP-style interface is served from `cloudflare/public/workspace.html`. The existing Worker API supports SEC company lookup, filing metadata, filing text retrieval, full-text analysis, and a live analytical-framework endpoint. The new upload endpoint accepts HTML, HTM, and TXT reports for six-module analysis.
 
-The workspace currently stores saved analysis results in browser local storage. **D1 and R2 persistence are designed but not provisioned or connected yet.** The current interface is therefore a functional preview, not yet a multi-user ERP deployment or persistent filing warehouse.
+SEC analyses, normalized module results, and traceable evidence passages are wired for persistence in the existing D1 database. The workspace retrieves saved SEC analysis history from D1. User-uploaded reports are processed in request memory and remain in browser-local storage only; their source files are not uploaded to D1 or the repository. The branch has passed JavaScript syntax checks but has not been deployed or browser-tested.
 
 ## scientific governance
 
@@ -36,7 +36,9 @@ The workspace currently stores saved analysis results in browser local storage. 
 
 - D1 schema: `cloudflare/schema.sql`
 - architecture and lifecycle: `docs/erp-architecture.md`
-- planned storage: D1 for structured records; R2 for immutable source reports and user uploads.
+- active storage design: existing D1 for SEC filing metadata, analyses, module results, evidence passages, and audit events.
+- SEC source documents remain on EDGAR and are fetched on demand.
+- R2 is not enabled or required; no paid storage service is used.
 
 ## source and deployment
 
@@ -46,4 +48,4 @@ The SEC is the primary external source:
 - https://data.sec.gov/submissions/
 - https://www.sec.gov/Archives/edgar/data/
 
-The Worker uses `wrangler.jsonc` and Cloudflare Workers Static Assets. Do not deploy this feature branch over the current production dashboard until the preview has been reviewed and the persistent-storage bindings have been configured.
+The production configuration is `wrangler.jsonc`. The isolated staging configuration is `wrangler.staging.jsonc`; it uses a separate Worker name and the existing D1 database, without copying production schedules. Before staging deployment, set `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD`, and `SEC_USER_AGENT` as staging-only secrets. Use `npx wrangler deploy --config wrangler.staging.jsonc`. Do not deploy with the production configuration as part of staging validation. Deployment is intentionally pending because account billing permissions do not allow verification that the account is on a no-charge Workers plan.
