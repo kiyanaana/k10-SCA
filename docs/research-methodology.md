@@ -1,0 +1,155 @@
+# k-10 research methodology
+
+## research objective and construct
+
+k-10 is designed to develop a reproducible, firm-year, text-based measure of supply chain agility from sec annual reports. the construct is **disclosure-based capability evidence**. it is not automatically equivalent to realized operational agility, supply chain performance, resilience, or financial performance.
+
+the five-dimensional construct follows the firm-level conceptualization developed by gligor, holcomb, and stank (2013): alertness, accessibility, decisiveness, swiftness, and flexibility. the rand report rr-2774 summarizes the dimensions and adapts their operational definitions from christopher (2000) and gligor et al. (2013). the platform therefore keeps the five dimensions separate and does not calculate an aggregate agility score until a scoring rule is specified and validated.
+
+| dimension | operational definition | candidate evidence |
+|---|---|---|
+| alertness | detecting changes, opportunities, and threats in the supply-chain environment | monitoring, detection, forecasting, anticipation, early warning |
+| accessibility | accessing relevant information and resources needed to make an informed decision | information access, visibility, real-time data, information sharing |
+| decisiveness | making resolute decisions using relevant information | decision-making, authorization, prioritization, sourcing and allocation decisions |
+| swiftness | implementing decisions quickly | response time, lead-time reduction, rapid implementation, expedited sourcing |
+| flexibility | modifying tactics and operations to implement a response | supplier substitution, capacity adjustment, rerouting, process reconfiguration |
+
+the operational definitions are construct anchors, not a claim that the candidate words are valid indicators by themselves. the initial dictionaries are explicitly marked **draft**. they require contextual review and empirical validation.
+
+## theoretical foundations
+
+1. gligor, d. m., holcomb, m. c., & stank, t. p. (2013). a multidisciplinary approach to supply chain agility: conceptualization and scale development. *journal of business logistics, 34*(2), 94–108. https://doi.org/10.1111/jbl.12012
+2. rand corporation (2018). *agility as an enabler to supply chain resilience*. rr-2774, especially pp. 41–42. https://www.rand.org/content/dam/rand/pubs/research_reports/RR2700/RR2774/RAND_RR2774.pdf#page=57
+3. christopher, m. (2000). the agile supply chain: competing in volatile markets. *industrial marketing management, 29*(1), 37–44. https://doi.org/10.1016/S0019-8501(99)00110-8
+4. sharifi, h., & zhang, z. (1999). a methodology for achieving agility in manufacturing organisations: an introduction. *international journal of production economics, 62*(1–2), 7–22. https://doi.org/10.1016/S0925-5273(98)00217-5
+
+## unit of analysis and data provenance
+
+- unit of analysis: firm-year annual report.
+- source: sec edgar 10-k and 10-k/a filings.
+- company key: sec cik; ticker is a mutable display attribute, not the primary key.
+- filing identity: accession number. amendments are retained as separate filing records; they must not silently overwrite the original 10-k.
+- dates: filing date and report date are stored separately.
+- original source: the sec filing url is retained.
+- extracted text archive: normalized extracted text is stored in d1 chunks of 8,000 characters after a filing is processed. the sha-256 digest is calculated over the normalized extracted text, not the original html bytes. the original sec document remains the authoritative source.
+- historical coverage: company filing history is synchronized on demand from the company row. a sync indexes up to 150 10-k/10-k/a records per company request. the initial company directory is not the same thing as a fully downloaded historical filing archive.
+
+### industry classification
+
+the primary operational classification is the sec standard industrial classification (sic) system. the sec sic reference catalog is represented by its ten divisions and official code list. sic is used for grouping and coverage controls; it is not a substitute for a firm's supply-chain structure.
+
+the gics hierarchy is stored as a reference taxonomy only. no sic-to-gics mapping is inferred, and no company-level gics assignment is claimed without a licensed, authoritative company classification feed. the currently loaded gics hierarchy should be treated as a reference reproduction, not an authorized current gics dataset.
+
+## text analysis pipeline
+
+1. resolve the registrant and filing through the sec company and submissions data.
+2. retrieve the primary filing document from the sec archive.
+3. extract readable text from html; uploaded html and txt are supported separately.
+4. normalize line endings and null characters, retain section labels, and segment text into sentences.
+5. assign stable source identifiers: paragraph ids such as `p000001` and sentence ids such as `p000001-s001`.
+6. send sentence-labeled chunks to the language model. the model must return a sentence id and a verbatim source quote for each evidence item.
+7. verify that the quote is a substring of the identified source sentence before persistence.
+8. persist model output, dimension assessments, evidence passages, model/pipeline version, and source metadata.
+9. generate embeddings for persisted evidence passages using `@cf/baai/bge-small-en-v1.5`; semantic retrieval ranks by cosine similarity.
+10. preserve the lexical fallback when embeddings are unavailable.
+
+the current chunk limit is 26,000 characters. sentence segmentation is rule-based and therefore has known limitations around abbreviations, decimal points, tables, bullet lists, and sentence boundaries that span extracted html lines. these cases require preprocessing tests before publication.
+
+## measurement and interpretation policy
+
+- evidence is stored at sentence level with parent paragraph id, sentence id, sentence index, source section, quote, dimension, evidence type, uncertainty, and model confidence annotation.
+- the five dimensions are reported independently.
+- evidence status means that the analysis pipeline found a relevant disclosure; it does not mean the firm has or lacks the underlying capability.
+- no detected passage is **not** coded as absence of capability.
+- raw evidence counts are not comparable across firms without controls for report length, filing coverage, industry, and disclosure practices.
+- model confidence is not a calibrated probability.
+- semantic similarity is a retrieval score, not a probability of relevance or construct validity.
+- the model version is a composite of the provider model identifier and k-10 analysis pipeline version. the provider model identifier is an alias and does not pin immutable model weights.
+
+## dictionary design and validation
+
+each dictionary version records:
+- dimension and version identifier;
+- literature-derived seed terms;
+- expanded candidate terms;
+- expansion method;
+- source references;
+- inclusion and exclusion criteria;
+- draft/evaluated status.
+
+the initial five dictionaries are seed instruments, not validated vocabularies. the lexical baseline matches exact case-insensitive whole tokens or phrases against human-supplied source sentences. it records precision, recall, f1, specificity, accuracy, and term hit counts.
+
+dictionary robustness and sensitivity outputs include:
+- case-sensitive versus case-insensitive matching;
+- seed-only versus full expanded dictionary;
+- f1 change after vocabulary expansion;
+- leave-one-term-out sensitivity.
+
+lexical matching is context-blind. negation, semantic equivalents, polysemy, and long-distance context can produce errors. a dictionary hit is not sufficient evidence of a capability.
+
+## human annotation and model validation
+
+annotation labels:
+- `present`: the sentence contains evidence of the dimension;
+- `absent_in_text`: the sentence was reviewed and does not contain evidence of the dimension;
+- `ambiguous`: the sentence cannot be classified reliably;
+- `not_applicable`: the sentence is outside the dimension's scope.
+
+only adjudicated `present` and `absent_in_text` annotations enter the primary dictionary and model metrics. the annotation record retains accession, sentence id, exact sentence text, optional paragraph context, dimension, annotator id, rationale, and adjudication status.
+
+the model evaluation matches the model's persisted evidence to the same accession, sentence id, and dimension. a missing model run is excluded and counted separately; it is not automatically treated as a false negative.
+
+reported metrics:
+- precision = tp / (tp + fp)
+- recall = tp / (tp + fn)
+- f1 = 2 × precision × recall / (precision + recall)
+- specificity = tn / (tn + fp)
+- accuracy = (tp + tn) / n
+
+model robustness and sensitivity outputs include:
+- dimension-level performance breakdown;
+- exploratory confidence-threshold sensitivity at 0, 0.25, 0.50, and 0.75.
+
+the threshold analysis is exploratory because model confidence is not calibrated. inter-rater reliability is calculated as pairwise cohens kappa over overlapping accession × sentence × dimension units. if annotators do not independently label the same units, kappa is not estimable.
+
+## robustness and publication-readiness protocol
+
+before treating the text measure as a research variable, the study should complete:
+
+1. a stratified human-annotated sample across sic divisions, firm sizes, years, and filing types;
+2. independent double annotation and adjudication, with inter-rater agreement reported;
+3. precision, recall, f1, specificity, and confusion matrices by dimension;
+4. dictionary-only, model-only, and hybrid measurement comparisons;
+5. document-length normalization and alternative denominator tests;
+6. robustness to 10-k versus 10-k/a treatment, report section, year, and industry;
+7. sensitivity to dictionary expansion, term removal, confidence thresholds, and model/prompt versions;
+8. construct and criterion validity checks against external measures where defensible;
+9. shock-based or event-based validation only when the shock definition, timing, and expected response mechanism are specified in advance;
+10. a complete model, dictionary, framework, data, and code version record.
+
+the platform can register benchmark protocols and persist robustness/sensitivity json. it does not claim that every possible robustness test is automatically computed. the automated evaluations currently cover the dictionary and sentence-evidence comparisons described above.
+
+## known limitations at the initial build snapshot
+
+- the live d1 database contains the company universe and indexed filing metadata, but no completed sec analyses or persisted evidence passages yet.
+- filing text is archived when a filing is processed; the current indexed metadata set is not a complete full-text archive.
+- there is no aggregate numeric supply-chain agility score.
+- the initial dictionaries are draft candidates and have not been validated against a human-coded corpus.
+- there is no inter-rater estimate until at least two annotators label overlapping sentences.
+- sentence segmentation and html extraction require further error analysis.
+- provider model aliases may change; the pipeline version is recorded, but immutable provider weights are not pinned.
+- the gics hierarchy is reference-only and company assignments are not available.
+- disclosure bias, reporting length, industry vocabulary, and missing filings may create systematic measurement error.
+
+## current database snapshot
+
+the production database was checked on 2026-12-26:
+- 7,940 companies in the sec company universe;
+- 432 indexed 10-k/10-k/a filing metadata records;
+- 0 completed sec analyses;
+- 0 persisted evidence passages;
+- 0 archived filing-text chunks;
+- 5 draft dictionary versions;
+- 1 methodology framework version.
+
+these counts are a dated snapshot, not a permanent system guarantee. the first completed filing analyses will populate the text archive, model registry, evidence corpus, semantic index, and agility laboratory.
