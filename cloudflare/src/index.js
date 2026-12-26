@@ -4,35 +4,60 @@ const SEC_ARCHIVES = "https://www.sec.gov/Archives/edgar/data";
 const MAX_TEXT_CHARS = 1_500_000;
 
 const ANALYSIS_MODULES = [
-{id:"procurement",name:"Supply Chain Structure & Procurement",focus:"supplier relationships and dependencies; supplier concentration; sourcing strategies; procurement risks; geographic sourcing exposure",terms:["supplier","vendor","procurement","sourcing","purchas","raw material","single source","dual source","third party"]},
-{id:"inventory_logistics",name:"Inventory & Logistics",focus:"inventory levels and turnover; distribution networks; transportation and logistics costs; warehousing; delivery and fulfillment",terms:["inventor","distribution","logistics","transport","freight","warehouse","fulfillment","fulfilment","delivery","shipping"]},
-{id:"production_operations",name:"Production & Operations",focus:"production capacity; manufacturing efficiency; capacity utilization; operational costs; production disruptions",terms:["production","manufactur","capacity","facility","plant","factory","utilization","operational efficiency","output","downtime"]},
-{id:"risk_resilience",name:"Risk & Resilience",focus:"supply disruptions; supplier risks; geopolitical exposure; business continuity; supply chain resilience",terms:["disruption","business continuity","resilien","geopolitical","shortage","contingency","natural disaster","cyberattack","risk management","business interruption"]},
-{id:"operational_performance",name:"Operational Performance",focus:"cost efficiency; revenue and operating margins; working capital; cash conversion cycle; inventory and asset productivity",terms:["cost of goods sold","operating margin","working capital","cash conversion","inventory turnover","asset turnover","operating expenses","operating income","capital expenditure","productivity","gross margin"]},
-{id:"supply_chain_agility",name:"Supply Chain Agility & Adaptability",focus:"Alertness: detecting change; Accessibility: access to relevant information/resources; Decisiveness: committing to action; Swiftness: executing quickly; Flexibility: adapting processes, suppliers, capacity or resources",terms:["monitor","detect","anticipat","forecast","visibility","real time","decision","rapid","quickly","agil","flexib","adapt","reconfigur","responsive"]}
+ {id:"procurement",name:"Supply Chain Structure & Procurement",focus:"supplier relationships and dependencies; supplier concentration; sourcing strategies; procurement risks; geographic sourcing exposure",theoretical_basis:["Smyth et al. (2024)"],supporting_research:["Phengsuk et al. (2026)"]},
+ {id:"inventory_logistics",name:"Inventory & Logistics",focus:"inventory levels and replenishment; distribution networks; transportation and logistics costs; warehousing; delivery and fulfillment",theoretical_basis:["Smyth et al. (2024)"],supporting_research:["Owusu-Berko (2025)"]},
+ {id:"production_operations",name:"Production & Operations",focus:"production capacity; manufacturing processes; resource allocation; capacity utilization; operational efficiency and disruptions",theoretical_basis:["Smyth et al. (2024)"],supporting_research:["Owusu-Berko (2025)"]},
+ {id:"risk_resilience",name:"Risk & Resilience",focus:"supply disruptions; supplier and geopolitical risks; business continuity; ability to withstand, adapt and recover",theoretical_basis:["Hosseini et al. (2019)"],supporting_research:["Lang et al. (2026)","Shekarabi et al. (2025)","Padovano & Ivanov (2025)"]},
+ {id:"operational_performance",name:"Operational Performance",focus:"cost efficiency; revenue and operating margins; working capital; cash conversion; asset productivity; balanced operational performance",theoretical_basis:["Dahinine et al. (2024)"],supporting_research:["Akyüz & Erkan (2009)","Piotrowicz et al. (2021)","Madanchi et al. (2026)"]},
+ {id:"supply_chain_agility",name:"Supply Chain Agility & Adaptability",focus:"Alertness: detecting change; Accessibility: access to relevant information and resources; Decisiveness: committing to action; Swiftness: executing quickly; Flexibility: adapting processes, suppliers, capacity or resources",theoretical_basis:["Gligor et al. (2013)"],supporting_research:["Patel & Sambasivan (2021)","Sharifi & Zhang (1999, 2000, 2001)","Yusuf et al. (1999)","Christopher (2000)"],dimensions:["Alertness","Accessibility","Decisiveness","Swiftness","Flexibility"]}
 ];
-function k10Evidence(text,moduleIds){
- const source=String(text||"").replace(/\r/g,"");
- const blocks=source.split(/\n+/).map(x=>x.trim()).filter(x=>x.length>=70);
- const paragraphs=[];
- for(const block of blocks){
-  if(block.length<=1800){paragraphs.push(block);continue;}
-  const sentences=block.match(/[^.!?]+[.!?]+(?:["'’”)]*)|[^.!?]+$/g)||[block];
-  let group="";
+const RESEARCH_FOUNDATION = {
+ architecture:["Smyth et al. (2024)","Rukh et al. (2024)","Miah (2026)","Gomaa (2026)"],
+ integration:["Phengsuk et al. (2026)","Padovano & Ivanov (2025)","Madanchi et al. (2026)","Shekarabi et al. (2025)"],
+ measurement:["Akyüz & Erkan (2009)","Dahinine et al. (2024)","Piotrowicz et al. (2021)"]
+};
+
+// Preprocessing is deliberately limited to normalization and lossless segmentation.
+// No keyword, dictionary, or module-based filtering occurs before the model sees the text.
+function k10SegmentDocument(text,maxChunkChars=26000){
+ const source=String(text||"").replace(/\r\n?/g,"\n").replace(/\u0000/g,"");
+ const lines=source.split("\n");
+ const units=[];let section="Document";let paragraphNo=0;
+ const addUnit=(body,sectionName,suffix)=>{
+  const value=String(body||"");if(!value.trim())return;
+  paragraphNo++;const base="P"+String(paragraphNo).padStart(6,"0");
+  if(value.length<=maxChunkChars){units.push({id:base,section:sectionName,text:value});return;}
+  const sentences=value.match(/[^.!?]+[.!?]+(?:["\u0027\u2019\u201d)]*)|[^.!?]+$/g)||[value];
+  let part="",partNo=0;
   for(const sentence of sentences){
-   const next=(group+" "+sentence.trim()).trim();
-   if(group&&next.length>1250){if(group.length>=70)paragraphs.push(group);group=sentence.trim();}
-   else group=next;
+   let remaining=sentence;
+   while(remaining.length>maxChunkChars){
+    const cut=remaining.lastIndexOf(" ",maxChunkChars);const at=cut>maxChunkChars*0.65?cut:maxChunkChars;
+    const piece=(part+remaining.slice(0,at)).trim();if(piece)units.push({id:base+"-"+String(++partNo),section:sectionName,text:piece});
+    part="";remaining=remaining.slice(at);
+   }
+   const next=(part+remaining).trim();
+   if(part&&next.length>maxChunkChars){units.push({id:base+"-"+String(++partNo),section:sectionName,text:part.trim()});part=remaining;}else part=next;
   }
-  if(group.length>=70)paragraphs.push(group);
+  if(part.trim())units.push({id:base+"-"+String(++partNo),section:sectionName,text:part.trim()});
+ };
+ for(const rawLine of lines){
+  const line=rawLine.trim();if(!line)continue;
+  const item=line.match(/^item\s+(\d{1,2}[a-z]?)\.?\s*(.*)$/i);
+  if(item)section="Item "+item[1].toUpperCase()+(item[2]?" — "+item[2].slice(0,140):"");
+  else if(line.length<=150&&(/[A-Z][A-Z\s&,:;()\-]{5,}/.test(line)||/^\d+(?:\.\d+)*\s+[A-Z]/.test(line)))section=line.slice(0,150);
+  addUnit(line,section);
  }
- return ANALYSIS_MODULES.filter(m=>moduleIds.includes(m.id)).map(m=>{
-  const seen=new Set();
-  const ranked=paragraphs.map((p,i)=>({p,i,h:m.terms.filter(t=>p.toLowerCase().includes(t)).length})).filter(x=>x.h>0).sort((a,b)=>b.h-a.h||a.i-b.i),passages=[];
-  for(const x of ranked){const k=x.p.slice(0,200).toLowerCase();if(seen.has(k))continue;seen.add(k);passages.push(x.p.slice(0,1300));if(passages.length===5)break;}
-  return {id:m.id,name:m.name,passages};
- });
+ const chunks=[];let current=[],length=0;
+ for(const unit of units){
+  const rendered="["+unit.id+" | section: "+unit.section+"]\n"+unit.text;
+  if(current.length&&length+rendered.length+2>maxChunkChars){chunks.push({id:"C"+String(chunks.length+1).padStart(4,"0"),units:current});current=[];length=0;}
+  current.push(unit);length+=rendered.length+2;
+ }
+ if(current.length)chunks.push({id:"C"+String(chunks.length+1).padStart(4,"0"),units:current});
+ return {sourceChars:source.length,paragraphs:units.length,chunks:chunks.map(chunk=>({...chunk,text:chunk.units.map(u=>"["+u.id+" | section: "+u.section+"]\n"+u.text).join("\n\n")}))};
 }
+
 function k10ParseJson(value){
  if(value&&typeof value==="object"){
   if(!Array.isArray(value))return value;
