@@ -529,7 +529,7 @@ async function k10EnrichIndustryBatch(env,limit=30){
  const outcomes=await k10Pool(rows,4,async company=>{
   try{
    const sub=await cachedSecJson(SEC_DATA+"/submissions/CIK"+company.cik+".json",env,86400);
-   const rawSic=String(sub.sic||"").trim(),sic=/^\d{3,4}$/.test(rawSic)&&rawSic!=="0000"?rawSic:"",description=String(sub.sicDescription||"").trim();
+   const rawSic=String(sub.sic||"").trim(),normalizedSic=rawSic.replace(/^0+(?=\d)/,""),sic=/^\d{3,4}$/.test(normalizedSic)?normalizedSic:"",description=String(sub.sicDescription||"").trim();
    const catalog=sic?await env.DB.prepare("SELECT industry_name FROM industry_groups WHERE classification_system='sec_sic' AND classification_code=?").bind(sic).first():null;
    const industry=sic?catalog?.industry_name||description||"unlisted sic code":"unclassified";
    const now=new Date().toISOString();
