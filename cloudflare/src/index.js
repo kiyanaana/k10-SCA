@@ -543,10 +543,10 @@ async function k10ImportGicsAssignments(request,env){
  for(let i=0;i<rows.length;i+=40){
   const statements=[];
   for(const r of rows.slice(i,i+40)){
-   const cik=String(r.cik||"").replace(/\\D/g,"").padStart(10,"0");
+   const cik=String(r.cik||"").replace(/\D/g,"").padStart(10,"0");
    const codes=[r.sector_code,r.industry_group_code,r.industry_code,r.sub_industry_code].map(x=>String(x||"").trim());
    const names=[r.sector,r.industry_group,r.industry,r.sub_industry].map(x=>String(x||"").trim());
-   if(!cik||codes.some((x,j)=>!x||!names[j])){invalid++;continue}
+   if(!cik||codes.some((x,j)=>!x||!names[j])||codes.some((x,j)=>x.length!==[2,4,6,8][j]||!/^[0-9]+$/.test(x))){invalid++;continue}
    const company=await env.DB.prepare("SELECT cik FROM companies WHERE cik=?").bind(cik).first();
    if(!company){unmatched++;continue}
    const levels=["gics_sector","gics_industry_group","gics_industry","gics_sub_industry"];
@@ -554,6 +554,8 @@ async function k10ImportGicsAssignments(request,env){
     const id="gics-"+codes[j],parent=j?codes[j-1]:null;
     statements.push(env.DB.prepare("INSERT INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?) ON CONFLICT(classification_system,classification_code) DO UPDATE SET industry_name=excluded.industry_name,parent_code=excluded.parent_code").bind(id,names[j],levels[j],codes[j],parent));
    }
+   statements.push(env.DB.prepare("DELETE FROM company_industries WHERE cik=? AND assignment_source='gics_import' AND effective_from=?").bind(cik,now));
+   statements.push(env.DB.prepare("UPDATE company_industries SET effective_to=? WHERE cik=? AND assignment_source='gics_import' AND effective_to IS NULL AND effective_from<?").bind(now,cik,now));
    statements.push(env.DB.prepare("INSERT OR IGNORE INTO company_industries (cik,industry_id,assignment_source,effective_from) VALUES (?,?,?,?)").bind(cik,"gics-"+codes[3],"gics_import",now));
    assigned++;
   }
