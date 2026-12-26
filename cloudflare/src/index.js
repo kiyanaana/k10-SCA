@@ -15,7 +15,9 @@ function k10SegmentDocument(text,maxChunkChars=26000){
   const value=String(body||"").replace(/\s+/g," ").trim();if(!value)return;
   paragraphNo++;const paragraphId="P"+String(paragraphNo).padStart(6,"0");
   let sentences=[];
-  try{const segmenter=new Intl.Segmenter("en",{granularity:"sentence"});sentences=Array.from(segmenter.segment(value),part=>String(part.segment||"").trim()).filter(Boolean);}catch{sentences=value.match(/[^.!?]+[.!?]+(?:["'\u2019\u201d)]*)|[^.!?]+$/g)||[value];}
+  const protectedValue=value.replace(/\b(?:e\.g|i\.e|u\.s|u\.k|etc|approx|vs)\./gi,match=>match.replace(/\./g,"\uE001")).replace(/(\d)\.(\d)/g,"$1\uE000$2");
+  try{const segmenter=new Intl.Segmenter("en",{granularity:"sentence"});sentences=Array.from(segmenter.segment(protectedValue),part=>String(part.segment||"").trim()).filter(Boolean);}catch{sentences=protectedValue.match(/[^.!?]+[.!?]+(?:["'\u2019\u201d)]*)|[^.!?]+$/g)||[protectedValue];}
+  sentences=sentences.map(sentence=>sentence.replace(/\uE000/g,".").replace(/\uE001/g,"."));
   let sentenceIndex=0;
   for(const rawSentence of sentences){const sentence=String(rawSentence||"").trim();if(!sentence)continue;sentenceIndex++;sentenceTotal++;
    const sentenceId=paragraphId+"-S"+String(sentenceIndex).padStart(3,"0");
