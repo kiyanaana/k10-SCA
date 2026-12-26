@@ -602,9 +602,42 @@ async function extractHtmlText(response) {
   await rewriter.transform(response).arrayBuffer();
   return chunks.join("").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
+
+async function k10PersistSecAnalysis(env,filing,analysis){
+ const db=env.DB;if(!db)return {persisted:false,reason:"D1 binding is not configured."};
+ const analysisId=crypto.randomUUID(),now=new Date().toISOString(),cik=String(filing.cik||"");
+ const companyName=String(filing.company||"Unknown company"),mods=analysis.modules||[];
+ const statements=[
+  db.prepare("INSERT INTO companies (cik,ticker,company_name,updated_at) VALUES (?,?,?,?) ON CONFLICT(cik) DO UPDATE SET ticker=excluded.ticker,company_name=excluded.company_name,updated_at=excluded.updated_at").bind(cik,filing.ticker||null,companyName,now),
+  db.prepare("INSERT INTO filings (accession_number,cik,form_type,filing_date,report_date,sec_document_url,retrieval_status,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(accession_number) DO UPDATE SET sec_document_url=excluded.sec_document_url,retrieval_status='analyzed',updated_at=excluded.updated_at").bind(filing.accessionNumber,cik,filing.form||"10-K",filing.filingDate||now.slice(0,10),filing.reportDate||null,filing.documentUrl,"analyzed",now),
+  db.prepare("INSERT INTO analyses (analysis_id,accession_number,source_type,company_name,ticker,cik,report_date,model_name,model_version,framework_version,analysis_version,overall_summary,raw_result_json,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(analysisId,filing.accessionNumber,"sec",companyName,filing.ticker||null,cik,filing.reportDate||null,analysis.model||null,analysis.model||null,"k10-framework-2-fulltext",analysis.analysis_version||null,analysis.overall_summary||null,JSON.stringify(analysis),"completed",now),
+  db.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","analysis_saved","analysis",analysisId,JSON.stringify({accession:filing.accessionNumber,cik}),now)
+ ];
+ for(const mod of mods){
+  statements.push(db.prepare("INSERT INTO module_results (result_id,analysis_id,module_id,evidence_status,interpretation,findings_json,metrics_json,dimensions_json,limitations_json,coverage_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),analysisId,mod.id,mod.evidence_status||null,mod.interpretation||null,JSON.stringify(mod.findings||[]),JSON.stringify(mod.metrics||[]),JSON.stringify(mod.dimension_assessments||[]),JSON.stringify(mod.limitations||[]),JSON.stringify(mod.coverage||{}),now));
+  for(const f of (mod.findings||[])){if(!f.quote)continue;statements.push(db.prepare("INSERT INTO evidence_passages (evidence_id,analysis_id,module_id,chunk_id,paragraph_id,source_section,quote,topic,rationale,evidence_type,dimension,tone,uncertainty,confidence,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),analysisId,mod.id,f.chunk_id||null,f.passage_number||null,f.source_section||null,String(f.quote).slice(0,900),f.topic||null,f.statement||null,f.evidence_type||"explicit",f.dimension||null,f.tone||null,f.uncertainty||null,typeof f.confidence==="number"?f.confidence:null,now));}
+ }
+ await db.batch(statements);return {persisted:true,analysis_id:analysisId};
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/health") return json({ status: "ok" });
+
+
+  if(request.method==="GET"&&url.pathname==="/api/analyses"){
+   if(!env.DB)return json({analyses:[],persistence:"not_configured"});
+   const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||50)));
+   const result=await env.DB.prepare("SELECT analysis_id,accession_number,source_type,company_name,ticker,cik,report_date,analysis_version,status,created_at FROM analyses WHERE source_type='sec' ORDER BY created_at DESC LIMIT ?").bind(limit).all();
+   return json({analyses:result.results||[],persistence:"d1"});
+  }
+  const savedMatch=url.pathname.match(/^\/api\/analyses\/([a-f0-9-]{36})$/i);
+  if(request.method==="GET"&&savedMatch){
+   if(!env.DB)return error("D1 persistence is not configured.",503);
+   const row=await env.DB.prepare("SELECT raw_result_json FROM analyses WHERE analysis_id=? AND source_type='sec'").bind(savedMatch[1]).first();
+   if(!row)return error("Saved analysis not found.",404);
+   try{return json(JSON.parse(row.raw_result_json))}catch{return error("Saved analysis record is invalid.",500)}
+  }
 
   if(request.method==="POST"&&url.pathname==="/api/analyze-upload"){
    let form;try{form=await request.formData();}catch{return error("Upload must use multipart form data.",400);}
@@ -634,8 +667,7 @@ async function route(request, env) {
    if(!text)return error("SEC filing text could not be extracted.",422);
    if(text.length>=MAX_TEXT_CHARS)return error("The filing exceeds the current full-text extraction limit. No partial analysis was run; increase the extraction limit before retrying.",413);
    const filing={cik,accessionNumber:accession,form:row.form,filingDate:row.filingDate,reportDate:row.reportDate,documentUrl,company:String(body.company||""),ticker:String(body.ticker||"")};
-   const analysis=await k10Analyze(env,filing,text,Array.isArray(body.modules)?body.modules:null);
-   return json({...analysis,filing_text_length:text.length,filing_text_persisted:false});
+   const analysis=await k10Analyze(env,filing,text,Array.isArray(body.modules)?body.modules:null);let persistence={persisted:false,reason:"D1 binding is not configured."};if(env.DB){try{persistence=await k10PersistSecAnalysis(env,filing,analysis)}catch(saveError){persistence={persisted:false,reason:"Analysis completed but database save failed: "+(saveError.message||"unknown error")}}}return json({...analysis,filing_text_length:text.length,filing_text_persisted:false,persistence});
   }
 
   if(request.method!=="GET")return error("Only GET requests are supported, except POST /api/analyze.",405);
