@@ -5,6 +5,7 @@ const production = JSON.parse(read("wrangler.jsonc"));
 const staging = JSON.parse(read("wrangler.staging.jsonc"));
 const schema = read("cloudflare/schema.sql");
 const html = read("cloudflare/public/workspace.html");
+const worker = read("cloudflare/src/index.js");
 
 const failures = [];
 const check = (condition, message) => {
@@ -13,6 +14,21 @@ const check = (condition, message) => {
 
 const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)];
 check(scripts.length > 0, "workspace must contain an inline script block");
+check(html.includes('id="page-industry"'), "workspace must include the industry benchmark page");
+check(html.includes('data-page="industry"'), "workspace must link to the industry benchmark page");
+const cohortStart = worker.indexOf("const RETAIL_COHORT = [");
+const cohortEnd = worker.indexOf("];", cohortStart);
+const cohortBlock = cohortStart >= 0 && cohortEnd > cohortStart ? worker.slice(cohortStart, cohortEnd) : "";
+check(Boolean(cohortBlock), "Worker must define the preloaded retail cohort");
+check((cohortBlock.match(/{ticker:/g) || []).length === 20, "retail cohort must contain exactly 20 firms");
+check(worker.includes("/api/industries/retail"), "Worker must expose the retail benchmark endpoint");
+const dashboardStart = worker.indexOf("const DASHBOARD_HTML = ");
+const dashboardEnd = worker.indexOf(";\n\nfunction json", dashboardStart);
+check(dashboardStart >= 0 && dashboardEnd > dashboardStart, "Worker must contain its fallback dashboard");
+if (dashboardStart >= 0 && dashboardEnd > dashboardStart) {
+  try { check(JSON.parse(worker.slice(dashboardStart + "const DASHBOARD_HTML = ".length, dashboardEnd)) === html, "embedded Worker dashboard must match public/workspace.html"); }
+  catch { failures.push("embedded Worker dashboard must be valid JSON-escaped HTML"); }
+}
 for (const [index, match] of scripts.entries()) {
   try {
     new Function(match[1]);
