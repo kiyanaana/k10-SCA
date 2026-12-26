@@ -22,13 +22,14 @@ check(html.includes('id="referenceCount"') && html.includes('id="referenceModule
 check(!worker.includes("Smyth et al. (2024)") && !worker.includes("Owusu-Berko (2025)"), "remove poorly matched generic citations from module foundations");
 check(html.includes('id="page-industry"'), "workspace must include the industry benchmark page");
 check(html.includes('data-page="industry"'), "workspace must link to the industry benchmark page");
-const cohortStart = worker.indexOf("const RETAIL_COHORT = [");
-const cohortEnd = worker.indexOf("];", cohortStart);
-const cohortBlock = cohortStart >= 0 && cohortEnd > cohortStart ? worker.slice(cohortStart, cohortEnd) : "";
-check(Boolean(cohortBlock), "Worker must define the preloaded retail cohort");
-check((cohortBlock.match(/{ticker:/g) || []).length === 20, "retail cohort must contain exactly 20 firms");
-check(worker.includes("/api/industries/retail"), "Worker must expose the retail benchmark endpoint");
-check(worker.includes("/api/industry/retail/preload"), "Worker must expose the retail report-text preload endpoint");
+check(worker.includes("function k10SyncIndustryUniverse") && worker.includes("function k10EnrichIndustryBatch"), "Worker must support full SEC company indexing and SIC enrichment");
+check(worker.includes("/api/industry/universe/sync") && worker.includes("/api/industry/enrich"), "Worker must expose user-triggered SEC universe and SIC enrichment endpoints");
+check(worker.includes("/api/industries") && worker.includes("/api/industry/companies"), "Worker must expose industry directory and company matrix endpoints");
+check(worker.includes("sicDescription") && worker.includes("sec_sic"), "industry assignments must originate from SEC submissions SIC metadata");
+check(!worker.includes("const RETAIL_COHORT = [") && !html.includes("20-firm retail cohort"), "industry benchmark must not depend on a fixed 20-company cohort");
+check(html.includes('id="syncIndustryUniverse"') && html.includes('id="classifyIndustryUniverse"') && html.includes('id="industrySelect"'), "industry page must provide universe sync, SIC classification, and industry selection controls");
+check(html.includes("industryModuleCoverage") && html.includes("industryCompanyMatrix"), "industry page must render six-module evidence coverage and a company matrix");
+check(schema.includes("sic_code TEXT") && schema.includes("CREATE TABLE IF NOT EXISTS industry_groups") && schema.includes("CREATE TABLE IF NOT EXISTS company_industries"), "schema must support SEC SIC classifications and company-industry assignments");
 check(worker.includes("filing_text_chunks"), "Worker must read and write cached SEC filing text");
 check(schema.includes("CREATE TABLE IF NOT EXISTS filing_text_chunks"), "schema must include the SEC filing text cache");
 const dashboardStart = worker.indexOf("const DASHBOARD_HTML = ");
@@ -68,5 +69,5 @@ if (failures.length) {
   for (const failure of failures) console.error(`- ${failure}`);
   process.exitCode = 1;
 } else {
-  console.log("k10 validation passed: workspace syntax, Worker configs, D1 bindings, and schema checks.");
+  console.log("k10 validation passed: workspace syntax, SEC-wide industry universe, SIC enrichment, Worker configs, D1 bindings, and schema checks.");
 }
