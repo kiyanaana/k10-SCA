@@ -29,7 +29,12 @@ check(worker.includes("sicDescription") && worker.includes("sec_sic"), "industry
 check(!worker.includes("const RETAIL_COHORT = [") && !html.includes("20-firm retail cohort"), "industry benchmark must not depend on a fixed 20-company cohort");
 check(html.includes('id="syncIndustryUniverse"') && html.includes('id="classifyIndustryUniverse"') && html.includes('id="industrySelect"'), "industry page must provide universe sync, SIC classification, and industry selection controls");
 check(html.includes("industryModuleCoverage") && html.includes("industryCompanyMatrix"), "industry page must render six-module evidence coverage and a company matrix");
-check(schema.includes("sic_code TEXT") && schema.includes("CREATE TABLE IF NOT EXISTS industry_groups") && schema.includes("CREATE TABLE IF NOT EXISTS company_industries"), "schema must support SEC SIC classifications and company-industry assignments");
+check(schema.includes("sic_code TEXT") && schema.includes("sic_division TEXT") && schema.includes("CREATE TABLE IF NOT EXISTS industry_groups") && schema.includes("CREATE TABLE IF NOT EXISTS company_industries"), "schema must support SEC SIC divisions and company-industry assignments");
+check(worker.includes("const SIC_DIVISIONS") && (worker.match(/code:"[A-J]"/g)||[]).length===10, "SIC taxonomy must contain the ten official divisions A–J");
+check(worker.includes("classification_system='gics_sub_industry'") && worker.includes("k10ImportGicsAssignments"), "GICS must remain a separate four-level imported classification");
+check(worker.includes("gics_sub_industry") && html.includes("gicsMappingFile"), "industry matrix must display GICS assignments and provide a mapping import");
+check(html.includes("11") && html.includes("25") && html.includes("74") && html.includes("163"), "GICS hierarchy counts must be visible");
+check(html.includes("standard-industrial-classification-sic-code-list") && html.includes("index-resources/gics"), "industry taxonomy must cite official SEC and GICS sources");
 check(worker.includes("filing_text_chunks"), "Worker must read and write cached SEC filing text");
 check(schema.includes("CREATE TABLE IF NOT EXISTS filing_text_chunks"), "schema must include the SEC filing text cache");
 const dashboardStart = worker.indexOf("const DASHBOARD_HTML = ");
