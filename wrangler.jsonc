@@ -14,5 +14,8 @@
       "database_name": "k10-intelligence",
       "database_id": "d811a36e-5214-4590-acb8-0ab1cd3ec284"
     }
-  ]
+  ],
+  "ai": {
+    "binding": "AI"
+  }
 }
