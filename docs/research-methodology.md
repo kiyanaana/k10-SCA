@@ -23,6 +23,18 @@ the operational definitions are construct anchors, not a claim that the candidat
 3. christopher, m. (2000). the agile supply chain: competing in volatile markets. *industrial marketing management, 29*(1), 37–44. https://doi.org/10.1016/S0019-8501(99)00110-8
 4. sharifi, h., & zhang, z. (1999). a methodology for achieving agility in manufacturing organisations: an introduction. *international journal of production economics, 62*(1–2), 7–22. https://doi.org/10.1016/S0925-5273(98)00217-5
 
+## textual measurement foundations
+
+wu (2024) provides a relevant methodological precedent for seeded word embeddings and bag-of-words construction of firm-level supply-chain text measures. its construct is supply-chain risk exposure and its source is quarterly earnings-call discussion, not annual-report-based agility. k-10 adapts the text-measurement logic but does not transfer wu's construct or claim that the resulting measure is already validated.
+
+loughran and mcdonald (2011) demonstrate why financial-domain dictionaries must be context-screened: ordinary-language dictionaries can misclassify common financial-report terms. gentzkow, kelly, and taddy (2019) provide the broader text-as-data framework for treating textual features as measured variables rather than self-validating outcomes. krippendorff (2018) informs the content-analysis and nominal reliability design, including the use of krippendorff's alpha when multiple raters or incomplete overlap are present.
+
+references:
+- wu, d. (2024). text-based measure of supply chain risk exposure. *management science, 70*(7), 4781–4801. https://doi.org/10.1287/mnsc.2023.4927
+- loughran, t., & mcdonald, b. (2011). when is a liability not a liability? textual analysis, dictionaries, and 10-ks. *the journal of finance, 66*(1), 35–65. https://doi.org/10.1111/j.1540-6261.2010.01625.x
+- gentzkow, m., kelly, b., & taddy, m. (2019). text as data. *journal of economic literature, 57*(3), 535–574. https://doi.org/10.1257/jel.20181020
+- krippendorff, k. (2018). *content analysis: an introduction to its methodology* (4th ed.). sage.
+
 ## unit of analysis and data provenance
 
 - unit of analysis: firm-year annual report.
@@ -145,7 +157,7 @@ the platform can register benchmark protocols and persist robustness/sensitivity
 
 the production database was checked on 2026-12-26:
 - 7,940 companies in the sec company universe;
-- 432 indexed 10-k/10-k/a filing metadata records;
+- 658 indexed 10-k/10-k/a filing metadata records;
 - 0 completed sec analyses;
 - 0 persisted evidence passages;
 - 0 archived filing-text chunks;
@@ -183,3 +195,7 @@ for two annotators with complete overlap, report pairwise cohens kappa. for mult
 ## development and holdout separation
 
 every annotation is assigned before adjudication to one of three splits: development, holdout, or pilot. dictionary evaluation can select development or holdout; model validation uses holdout only. pilot and unassigned annotations never enter reported model metrics. the platform requires at least two independent, non-adjudicated annotators before a separate adjudicated gold label can be saved; the adjudicator must use a distinct annotator id. the backend prevents duplicate rater entries and prevents a company from appearing in more than one split. inter-rater reliability is calculated from independent pre-adjudication labels, not adjudicated labels. keep holdout filings or companies entirely separate from development filings or companies; do not split sentences randomly across the same report.
+
+## construct-validity warning
+
+the target variable is the presence and strength of disclosed textual evidence related to agility capabilities in a firm's annual report. it is not a direct observation of the firm's latent capability, realized response speed, or operating performance. reporting incentives, boilerplate, document length, industry-specific language, and selective disclosure can influence observed evidence. any eventual firm-year index must therefore specify its denominator, length normalization, aggregation rule, missingness treatment, and validation evidence before being interpreted as a capability measure.
