@@ -53,7 +53,7 @@ the gics hierarchy is stored as a reference taxonomy only. no sic-to-gics mappin
 9. generate embeddings for persisted evidence passages using `@cf/baai/bge-small-en-v1.5`; semantic retrieval ranks by cosine similarity.
 10. preserve the lexical fallback when embeddings are unavailable.
 
-the current chunk limit is 26,000 characters. sentence segmentation is rule-based and therefore has known limitations around abbreviations, decimal points, tables, bullet lists, and sentence boundaries that span extracted html lines. these cases require preprocessing tests before publication.
+the current analysis chunk limit is 26,000 characters. paragraph identifiers are assigned to extracted text blocks, not asserted to be semantic paragraph units in the original filing html. paragraph-aware segmentation preserves blank-line-delimited text blocks, section headings and table-row boundaries. sentence boundaries use the runtime's english sentence segmenter with a deterministic regex fallback. table cells and inline lists can still create imperfect boundaries and are included in preprocessing error analysis. these cases require preprocessing tests before publication.
 
 ## measurement and interpretation policy
 
@@ -168,3 +168,8 @@ the full-filing analysis is a high-recall contextual evidence-discovery pass tha
 6. split development and holdout sets by filing or company, never randomly by sentence, to prevent within-document leakage.
 7. report class prevalence, confusion matrix, precision, recall, f1, specificity, accuracy, abstention rate, selective coverage, and dimension-level support. include confidence intervals and minimum sample-size rationale in the study protocol.
 8. run dictionary baselines and model inference on the same held-out sentences; do not treat an unselected passage from the full-report evidence-discovery stage as a negative prediction.
+
+
+## document segmentation version 2
+
+html extraction inserts paragraph boundaries around block-level elements and line boundaries between table cells. the segmenter groups content into paragraph-like blocks, preserves item headings as section metadata rather than evidence text, and uses the english sentence segmenter where available. sentence identifiers are stable only within the exact normalized filing-text version; the archived text sha-256 is the document-level version key. annotations are accepted only when accession, sentence id, parent block id, and exact normalized sentence text match the archived text.
