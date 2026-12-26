@@ -127,7 +127,7 @@ async function classifyIndustryUniverse(){
    processed+=Number(d.processed||0);failed+=Number(d.errors||0);pending=Number(d.pending||0);
    $("industryPending").textContent=pending.toLocaleString();
    $("industrySyncStatus").textContent=processed.toLocaleString()+" classified in this run";
-   if(!d.processed)break;
+   if(!d.processed||Number(d.errors||0)>0)break;
   }
   toast("classification run finished: "+processed.toLocaleString()+" checked; "+pending.toLocaleString()+" remain; "+failed.toLocaleString()+" errors.");
   await loadIndustryBenchmark();
