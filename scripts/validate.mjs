@@ -107,6 +107,7 @@ check(migration4.includes('ALTER TABLE evidence_passages ADD COLUMN sentence_id 
 
 check(['k10ResearchOverview','k10ResearchCompanies','k10ResearchFilings','k10ResearchAgility','k10ResearchEvidence','k10SemanticSearch'].every(name => worker.includes('async function '+name)), 'all research data and evidence retrieval handlers must be defined');
 
+check(worker.includes('if(rank.length)return {query,search_mode:"dense_embedding_cosine"') && worker.includes('search_mode:"lexical_fallback"'), 'dense search must fall back when no evidence embeddings exist');
 if (failures.length) {
   console.error("k10 validation failed:");
   for (const failure of failures) console.error(`- ${failure}`);
