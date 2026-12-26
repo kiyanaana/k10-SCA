@@ -110,7 +110,7 @@ model robustness and sensitivity outputs include:
 - dimension-level performance breakdown;
 - exploratory confidence-threshold sensitivity at 0, 0.25, 0.50, and 0.75.
 
-the threshold analysis is exploratory because model confidence is not calibrated. inter-rater reliability is calculated as pairwise cohens kappa over overlapping accession × sentence × dimension units. if annotators do not independently label the same units, kappa is not estimable.
+the threshold analysis is exploratory because model confidence is not calibrated. inter-rater reliability reports pairwise cohens kappa and nominal krippendorff alpha over overlapping accession × sentence × dimension units. adjudicated labels are excluded from reliability estimation. alpha uses multiply-rated units and supports more than two annotators; if no units are independently double-coded, reliability is not estimable.
 
 ## robustness and publication-readiness protocol
 
@@ -173,3 +173,8 @@ the full-filing analysis is a high-recall contextual evidence-discovery pass tha
 ## document segmentation version 2
 
 html extraction inserts paragraph boundaries around block-level elements and line boundaries between table cells. the segmenter groups content into paragraph-like blocks, preserves item headings as section metadata rather than evidence text, and uses the english sentence segmenter where available. sentence identifiers are stable only within the exact normalized filing-text version; the archived text sha-256 is the document-level version key. annotations are accepted only when accession, sentence id, parent block id, and exact normalized sentence text match the archived text.
+
+
+### inter-rater reliability
+
+for two annotators with complete overlap, report pairwise cohens kappa. for multiple annotators or incomplete overlap, report krippendorff's alpha for nominal data. calculate reliability on independent pre-adjudication labels only; never include the adjudicated gold label as if it were an independent rater. report the number of multiply-rated units and the label distribution alongside the coefficient.

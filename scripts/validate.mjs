@@ -116,6 +116,7 @@ check(worker.includes('/api/research/validation/predict-model') && worker.includ
 check(worker.includes('sentence_sha256') && worker.includes("task_name='validation_sentence_classifier'"), "model evaluation must match exact sentence hashes and dedicated classifier versions");
 check(!worker.includes('prediction_count>0&&o.score>=threshold'), "model evaluation must not treat sparse evidence discovery as exhaustive sentence classification");
 
+check(worker.includes("krippendorff_alpha_nominal") && worker.includes("AND adjudicated=0"), "inter-rater reliability must exclude adjudications and report nominal Krippendorff alpha");
 check(worker.includes("new Intl.Segmenter") && worker.includes("paragraph-aware-sentence-v2") && worker.includes("paragraphTags"), "document extraction must preserve paragraph-aware segmentation provenance");
 const segmentStart = worker.indexOf("function k10SegmentDocument(");
 const segmentEnd = worker.indexOf("\nfunction k10ParseJson", segmentStart);
