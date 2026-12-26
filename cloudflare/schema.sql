@@ -204,6 +204,7 @@ CREATE TABLE IF NOT EXISTS validation_annotations (annotation_id TEXT PRIMARY KE
   paragraph_text TEXT,
   sentence_text TEXT, sample_split TEXT NOT NULL DEFAULT 'unassigned', adjudicated INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_annotation_split ON validation_annotations(sample_split, adjudicated, dimension);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_annotation_unique_rater ON validation_annotations(accession_number, sentence_id, dimension, annotator_id, sample_split);
 CREATE TABLE IF NOT EXISTS evidence_embeddings (evidence_id TEXT PRIMARY KEY REFERENCES evidence_passages(evidence_id) ON DELETE CASCADE, embedding_model TEXT NOT NULL, dimensions INTEGER NOT NULL, vector_json TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS analysis_job_events (event_id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES analysis_jobs(job_id) ON DELETE CASCADE, event_type TEXT NOT NULL, details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_evidence_embeddings_model ON evidence_embeddings(embedding_model);
