@@ -463,19 +463,52 @@ async function k10PersistSecAnalysis(env,filing,analysis){
 
 // SEC-derived industry universe. The directory is seeded from the SEC company-ticker
 // index; SIC and latest annual-filing metadata are enriched in bounded cron batches.
+const SEC_SIC_URL="https://www.sec.gov/search-filings/standard-industrial-classification-sic-code-list";
+const SIC_DIVISIONS=[
+ ["A","agriculture, forestry & fishing"],["B","mining"],["C","construction"],["D","manufacturing"],
+ ["E","transportation, communications, electric, gas & sanitary services"],["F","wholesale trade"],
+ ["G","retail trade"],["H","finance, insurance & real estate"],["I","services"],["J","public administration"]
+];
+const GICS_SECTORS=[
+ ["10","energy"],["15","materials"],["20","industrials"],["25","consumer discretionary"],["30","consumer staples"],
+ ["35","health care"],["40","financials"],["45","information technology"],["50","communication services"],["55","utilities"],["60","real estate"]
+];
 function k10SicDivision(sic){
- const n=Number(sic);if(!Number.isFinite(n))return "unclassified";
- if(n<1000)return "agriculture, forestry & fishing";
- if(n<1500)return "mining";
- if(n<1800)return "construction";
- if(n<4000)return "manufacturing";
- if(n<5000)return "transportation, communications & utilities";
- if(n<5200)return "wholesale trade";
- if(n<6000)return "retail trade";
- if(n<6800)return "finance, insurance & real estate";
- if(n<9000)return "services";
- return "public administration & other";
+ const n=Number(sic);
+ if(n>=100&&n<=999)return "A";
+ if(n>=1000&&n<=1499)return "B";
+ if(n>=1500&&n<=1799)return "C";
+ if(n>=2000&&n<=3999)return "D";
+ if(n>=4000&&n<=4999)return "E";
+ if(n>=5000&&n<=5199)return "F";
+ if(n>=5200&&n<=5999)return "G";
+ if(n>=6000&&n<=6799)return "H";
+ if(n>=7000&&n<=8999)return "I";
+ if(n>=9100&&n<=9729)return "J";
+ return null;
 }
+function k10PlainText(s){return String(s||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&#0?39;|&apos;/g,"'").replace(/&quot;/g,'"').replace(/&nbsp;/g," ").replace(/\s+/g," ").trim();}
+async function k10SyncSicCatalog(env){
+ const response=await secFetch(SEC_SIC_URL,env),markup=await response.text();
+ const rows=[...markup.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)],items=[];
+ for(const row of rows){
+  const cells=[...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>k10PlainText(m[1]));
+  if(cells.length<3)continue;
+  const code=cells[0].trim(),name=cells[2].trim(),division=k10SicDivision(code);
+  if(/^\d{3,4}$/.test(code)&&name&&division)items.push({code,name,division});
+ }
+ if(!items.length)throw Object.assign(new Error("the sec sic code page could not be parsed; no catalog records were changed."),{status:502});
+ const now=new Date().toISOString(),statements=[];
+ for(const [code,name] of SIC_DIVISIONS){
+  statements.push(env.DB.prepare("INSERT INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?) ON CONFLICT(classification_system,classification_code) DO UPDATE SET industry_name=excluded.industry_name,parent_code=excluded.parent_code").bind("sic-division-"+code,name,"sec_sic_division",code,null));
+ }
+ for(const x of items){
+  statements.push(env.DB.prepare("INSERT INTO industry_groups (industry_id,industry_name,classification_system,classification_code,parent_code) VALUES (?,?,?,?,?) ON CONFLICT(classification_system,classification_code) DO UPDATE SET industry_name=excluded.industry_name,parent_code=excluded.parent_code").bind("sic-"+x.code,x.name,"sec_sic",x.code,x.division));
+ }
+ for(let i=0;i<statements.length;i+=80)await env.DB.batch(statements.slice(i,i+80));
+ return {division_count:SIC_DIVISIONS.length,sic_code_count:items.length,source:SEC_SIC_URL,updated_at:now,divisions:SIC_DIVISIONS.map(([code,name])=>({code,name}))};
+}
+
 async function k10SyncIndustryUniverse(env){
  if(!env.DB)throw Object.assign(new Error("d1 is not configured."),{status:503});
  const directory=await companyIndex(env),now=new Date().toISOString();
@@ -515,6 +548,13 @@ async function k10EnrichIndustryBatch(env,limit=30){
  });
  const pending=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
  return {processed:outcomes.length,classified:outcomes.filter(x=>x.status==="classified").length,errors:outcomes.filter(x=>x.status==="error").length,pending:Number(pending?.n||0),outcomes};
+}
+async function k10GicsOverview(env){
+ const [total,assigned]=await Promise.all([
+  env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL").first(),
+  env.DB.prepare("SELECT COUNT(DISTINCT cik) AS n FROM company_industries ci JOIN industry_groups ig ON ig.industry_id=ci.industry_id WHERE ig.classification_system LIKE 'gics%'").first()
+ ]);
+ return {taxonomy:"gics",levels:[{level:"sector",count:11},{level:"industry_group",count:25},{level:"industry",count:74},{level:"sub_industry",count:163}],sectors:GICS_SECTORS.map(([code,name])=>({code,name})),companies:Number(total?.n||0),assigned:Number(assigned?.n||0),unassigned:Math.max(0,Number(total?.n||0)-Number(assigned?.n||0)),source:"msci and s&p dow jones indices · gics",note:"gics is proprietary. the dashboard stores the 11 sector labels and supports deeper licensed taxonomy imports; it does not reproduce the full 25/74/163 classification tree or infer company assignments from sic."};
 }
 async function k10IndustryOverview(env){
  if(!env.DB)return {industries:[],total_companies:0,classified:0,pending:0};
@@ -573,6 +613,8 @@ async function route(request, env) {
 
 
   if(request.method==="POST"&&url.pathname==="/api/industry/universe/sync")return json(await k10SyncIndustryUniverse(env));
+  if(request.method==="POST"&&url.pathname==="/api/industry/sic-catalog/sync")return json(await k10SyncSicCatalog(env));
+  if(request.method==="GET"&&url.pathname==="/api/industry/gics")return json(await k10GicsOverview(env));
   if(request.method==="POST"&&url.pathname==="/api/industry/enrich"){const limit=Math.min(50,Math.max(1,Number(url.searchParams.get("limit")||30)));return json(await k10EnrichIndustryBatch(env,limit));}
   if(request.method==="GET"&&url.pathname==="/api/industries")return json(await k10IndustryOverview(env));
   if(request.method==="GET"&&url.pathname==="/api/industry/companies"){const sic=url.searchParams.get("sic")||"all",limit=Math.min(200,Math.max(1,Number(url.searchParams.get("limit")||100))),offset=Math.max(0,Number(url.searchParams.get("offset")||0));return json(await k10IndustryCompanies(env,sic,limit,offset));}
