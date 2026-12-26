@@ -1,45 +1,49 @@
-# K10 EDGAR Research — Cloudflare deployment
+# k10 — supply chain intelligence platform
 
-This branch contains a Cloudflare Workers version of the K10 SEC EDGAR filing explorer.
+k10 is an ERP-style research and intelligence workspace built around SEC EDGAR corporate disclosures. It combines a filing data engine with six explainable supply-chain and operations analytical modules.
 
-## Architecture
+## architecture
 
-- **Cloudflare Worker:** serves the dashboard and API from one application.
-- **SEC EDGAR:** source of company ticker metadata, filing submissions metadata, and filing documents.
-- **No filing database:** the Worker retrieves a requested filing from SEC on demand and processes it in request memory. It does not write filing bodies to a database or object store.
-- **GitHub:** source code and deployment history.
+- **data engine:** SEC company resolution, filing search, source retrieval, filing metadata, and (planned) durable report storage.
+- **analytical engine:** six contextual full-text review modules, traceable evidence, and separate SEC XBRL financial metrics.
+- **workspace:** company directory, filing library, module dashboards, user report uploads, comparisons, methodology, source lineage, and saved analyses.
 
-## Deploy
+## six modules
 
-1. Open Cloudflare Dashboard → **Workers & Pages** → **Create application** → **GitHub**.
-2. Authorize the Cloudflare Workers & Pages GitHub App for the GitHub account that owns this repository. Grant access only to `kiyanaana/k10-SCA`.
-3. Select repository `kiyanaana/k10-SCA` and branch `cloud-rebuild`.
-4. The repository has `wrangler.jsonc` at its root. Set the deploy command to `npx wrangler deploy`. No build command is required.
-5. Save and deploy. Cloudflare should create a `workers.dev` address.
+1. supply chain structure and procurement
+2. inventory and logistics
+3. production and operations
+4. risk and resilience
+5. operational performance
+6. supply chain agility and adaptability
 
-## Required Worker settings
+## current branch preview
 
-In the Worker → **Settings → Variables and Secrets**, add:
+The ERP-style interface is served from `cloudflare/public/workspace.html`. The existing Worker API supports SEC company lookup, filing metadata, filing text retrieval, full-text analysis, and a live analytical-framework endpoint. The new upload endpoint accepts HTML, HTM, and TXT reports for six-module analysis.
 
-- `SEC_USER_AGENT` (text): a descriptive User-Agent with a real contact email, e.g. `K10 EDGAR Research contact your-email@example.com`.
-- `DASHBOARD_PASSWORD` (secret): choose a strong password. The dashboard username is `k10`.
+The workspace currently stores saved analysis results in browser local storage. **D1 and R2 persistence are designed but not provisioned or connected yet.** The current interface is therefore a functional preview, not yet a multi-user ERP deployment or persistent filing warehouse.
 
-The browser will show a Basic Authentication prompt. Use username `k10` and the password you configured.
+## scientific governance
 
-## API
+- Distinguish disclosure evidence from realized operational performance.
+- Do not interpret missing disclosure as absence of a capability.
+- Do not invent numeric capability scores.
+- Keep XBRL financial metrics separate from text-derived assessments.
+- Preserve source filing identifiers, report dates, model versions, framework versions, and evidence passages.
+- Treat industry benchmarking as valid only when peer groups and reporting periods are documented.
 
-- `GET /health`
-- `GET /api/search?query=WMT`
-- `GET /api/filings?query=WMT&year=2023&limit=100`
-- `GET /api/filing/{cik}/{accessionNumber}`
-- Optional section extraction: `GET /api/filing/{cik}/{accessionNumber}?item=1A`
+## persistence design
 
-## Current scope and limitations
+- D1 schema: `cloudflare/schema.sql`
+- architecture and lifecycle: `docs/erp-architecture.md`
+- planned storage: D1 for structured records; R2 for immutable source reports and user uploads.
 
-Company name/ticker resolution currently uses the SEC company ticker directory. This is not yet a complete search index of every CIK-only SEC registrant. Historical filing metadata is read from SEC submissions JSON shards when needed. Filing HTML is parsed in memory with Cloudflare's HTMLRewriter; extraction is best-effort and should be validated against a range of filings before research use.
+## source and deployment
 
-The application has no NLP model yet. It is an initial retrieval layer intended for later integration with the K10 text-analysis model.
+The SEC is the primary external source:
+- https://www.sec.gov/edgar/search/
+- https://www.sec.gov/files/company_tickers.json
+- https://data.sec.gov/submissions/
+- https://www.sec.gov/Archives/edgar/data/
 
-## Free-plan note
-
-Cloudflare currently lists a Workers Free request allowance of 100,000 requests per day, with CPU and other limits. Large filing extraction may encounter the Free plan's per-invocation CPU limit. Check current Cloudflare limits before scaling.
+The Worker uses `wrangler.jsonc` and Cloudflare Workers Static Assets. Do not deploy this feature branch over the current production dashboard until the preview has been reviewed and the persistent-storage bindings have been configured.
