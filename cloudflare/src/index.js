@@ -578,13 +578,20 @@ async function k10IndustryOverview(env){
   try{catalogSync=await k10SyncSicCatalog(env);catalogCount=catalogSync.sic_code_count;}
   catch(error){catalogSync={error:error.message||"SEC SIC catalog import failed"};}
  }
+ // Automatically complete a small first-run sample; larger universes remain explicitly batch-controlled.
+ const initialPending=await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL AND (sic_code IS NULL OR sic_code='')").first();
+ const initialPendingCount=Number(initialPending?.n||0);
+ let initialEnrichment=null;
+ if(initialPendingCount>0&&initialPendingCount<=30){
+  initialEnrichment=await k10EnrichIndustryBatch(env,initialPendingCount);
+ }
  const [totals,industries,allSic]=await Promise.all([
   env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN sic_code IS NOT NULL AND sic_code!='unknown' THEN 1 ELSE 0 END) AS classified,SUM(CASE WHEN sic_code IS NULL OR sic_code='' THEN 1 ELSE 0 END) AS pending FROM companies WHERE ticker IS NOT NULL").first(),
   env.DB.prepare("SELECT sic_code,industry,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code,industry ORDER BY companies DESC,industry LIMIT 600").all(),
   env.DB.prepare("SELECT sic_code,COUNT(*) AS companies FROM companies WHERE sic_code IS NOT NULL AND sic_code!='unknown' GROUP BY sic_code").all()
  ]);
  const divisionCounts={};for(const row of allSic.results||[]){const code=k10SicDivision(row.sic_code);if(code)divisionCounts[code]=(divisionCounts[code]||0)+Number(row.companies||0);}
- return {total_companies:Number(totals?.total||0),classified:Number(totals?.classified||0),pending:Number(totals?.pending||0),industries:industries.results||[],divisions:SIC_DIVISIONS.map(([code,name])=>({code,name,companies:divisionCounts[code]||0})),sic_catalog:catalogCount,sic_catalog_expected:444,sic_catalog_complete:catalogCount===444,catalog_sync:catalogSync,source:"sec submissions api · sec standard industrial classification",refreshed_at:new Date().toISOString()};
+ return {total_companies:Number(totals?.total||0),classified:Number(totals?.classified||0),pending:Number(totals?.pending||0),industries:industries.results||[],divisions:SIC_DIVISIONS.map(([code,name])=>({code,name,companies:divisionCounts[code]||0})),sic_catalog:catalogCount,sic_catalog_expected:444,sic_catalog_complete:catalogCount===444,catalog_sync:catalogSync,initial_enrichment:initialEnrichment,source:"sec submissions api · sec standard industrial classification",refreshed_at:new Date().toISOString()};
 }
 async function k10IndustryCompanies(env,sic,limit=100,offset=0){
  if(!env.DB)return {companies:[],count:0};
