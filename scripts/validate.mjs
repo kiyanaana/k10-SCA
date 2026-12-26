@@ -184,7 +184,7 @@ check(worker.includes("k10EnrichIndustryBatch(env, 20)") && worker.includes("/ap
 check(worker.includes('skipped:"active_analysis_job"') && worker.includes("active_jobs:Number(active.n)") && worker.includes("attempt_count<max_attempts AND (status='queued'"), "analysis queue must limit concurrency and atomically claim jobs");
 check(worker.includes('controller.cron === "*/5 * * * *"') && worker.includes("scheduled_analysis_queue") && production.triggers?.crons?.includes("*/5 * * * *"), "analysis queue must have its own five-minute schedule separate from industry enrichment");
 check(worker.includes("k10_scheduled_analysis_queue") && worker.includes("k10_scheduled_industry_refresh_failed") && worker.includes("console.log(JSON.stringify"), "scheduled processing and failures must emit structured operational logs");
-check(worker.includes("STRICT SINGLE-PURPOSE MODULE COMPLETION") && worker.includes("k10MissingModuleIds") && worker.includes("after two targeted retries"), "full-text analysis must retry omitted module assessments and never silently mark omissions as reviewed");
+check(worker.includes("STRICT SINGLE-PURPOSE MODULE COMPLETION") && worker.includes("k10MissingModuleIds") && worker.includes("assessment_status:\"unassessed\"") && worker.includes("review_incomplete") && worker.includes("chunks_with_unassessed_modules"), "full-text analysis must retain explicit incomplete coverage and never turn omitted assessments into negative evidence");
 
 const missingHelperStart = worker.indexOf("function k10AssessmentModuleId(");
 const missingHelperEnd = worker.indexOf("\nasync function k10Analyze", missingHelperStart);
