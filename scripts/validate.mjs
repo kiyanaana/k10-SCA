@@ -88,7 +88,8 @@ check(worker.includes('async function k10ProcessAnalysisJobs') && worker.include
 check(worker.includes('/api/research/validation/annotations') && worker.includes('/api/research/validation/runs'), 'validation endpoints must persist annotations and benchmark runs');
 check(schema.includes('CREATE TABLE IF NOT EXISTS model_registry') && schema.includes('CREATE TABLE IF NOT EXISTS validation_runs') && schema.includes('CREATE TABLE IF NOT EXISTS evidence_embeddings') && schema.includes('CREATE TABLE IF NOT EXISTS analysis_job_events'), 'schema must include model, validation, embedding and job-event tables');
 check(migration.includes('ALTER TABLE analysis_jobs ADD COLUMN attempt_count') && migration.includes('CREATE TABLE IF NOT EXISTS validation_annotations'), 'research migration must document production schema extension');
-for (const [index, match] of [...research.matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/gi)].entries()) { try { new Function(match[1]); } catch (error) { failures.push('research workspace script ' + (index + 1) + ': ' + error.message); } }
+const researchScripts = research.split("<script>").slice(1).map((part) => part.split("</script>")[0]);
+for (const [index, script] of researchScripts.entries()) { try { new Function(script); } catch (error) { failures.push("research workspace script " + (index + 1) + ": " + error.message); } }
 
 if (failures.length) {
   console.error("k10 validation failed:");
