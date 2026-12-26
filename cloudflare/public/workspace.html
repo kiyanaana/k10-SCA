@@ -19,12 +19,13 @@
 <div class="grid kpis"><div class="card"><div class="label">companies analyzed</div><div class="value" id="kCompanies">0</div><div class="hint">saved analysis records</div></div><div class="card"><div class="label">reports analyzed</div><div class="value" id="kReports">0</div><div class="hint">unique filing analyses</div></div><div class="card"><div class="label">analytical modules</div><div class="value">06</div><div class="hint">shared framework</div></div><div class="card"><div class="label">sec edgar connection</div><div class="value" id="kStatus" style="font-size:18px">checking</div><div class="hint">api health check</div></div></div>
 <div class="grid two"><div class="card"><div class="cardhead"><div><h2>analytical modules</h2><div class="sub">open a module to inspect evidence and results</div></div><span class="pill blue">six domains</span></div><div class="modules" id="moduleTiles"></div></div><div class="grid"><div class="card"><div class="cardhead"><div><h2>recent analyses</h2><div class="sub">latest reports processed in this workspace</div></div><button class="btn" onclick="go('saved')">view all</button></div><div id="recent" class="empty">no reports analyzed yet.</div></div><div class="card"><div class="cardhead"><h2>platform architecture</h2><span class="pill green">two engines</span></div><div class="steps"><div class="step"><span class="num">1</span><div><b>data engine</b><p>sec edgar retrieval, filing metadata, source documents, and extracted text.</p></div></div><div class="step"><span class="num">2</span><div><b>analytical engine</b><p>six documented modules, contextual evidence extraction, and separate xbrl metrics.</p></div></div><div class="step"><span class="num">3</span><div><b>intelligence workspace</b><p>company analysis, evidence inspection, benchmarking, and research transparency.</p></div></div></div><div class="notice warn">sec filing analyses are stored in the k10 d1 database. uploaded source files are processed in memory and are not retained centrally; upload analysis records remain in this browser.</div></div></div></div></section>
 <section class="page" id="page-industry">
-<div class="head"><div><div class="eyebrow">industry intelligence · preloaded cohort</div><h1>u.s. retail benchmark</h1><p>twenty public retailers, their latest sec 10-k reports, and a six-module evidence matrix. full public report text can be cached in the existing d1 database; analytical positions appear after review.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="preloadRetailReports">preload report texts</button><button class="btn primary" id="refreshIndustry">refresh sec cohort</button></div></div>
-<div class="grid kpis"><div class="card"><div class="label">retail firms in cohort</div><div class="value" id="retailFirmCount">20</div><div class="hint">curated public-company sample</div></div><div class="card"><div class="label">latest 10-ks found</div><div class="value" id="retailFilingCount">—</div><div class="hint">sec filing metadata</div></div><div class="card"><div class="label">latest reports analyzed</div><div class="value" id="retailAnalyzedCount">—</div><div class="hint">matching accession numbers</div></div><div class="card"><div class="label">analytical modules</div><div class="value">06</div><div class="hint">same k10 framework</div></div></div>
-<div class="notice warn" style="margin-bottom:14px">important: this is an evidence benchmark, not a company performance ranking. pending means the latest report has not yet been analyzed; it does not mean weak performance or missing capability. preloading stores public sec report text in existing d1; analysis uses workers ai and may incur usage charges.</div>
-<div class="card"><div class="cardhead"><div><h2>module coverage across the 20 firms</h2><div class="sub">coverage counts are based only on completed analysis of each firm's latest 10-k.</div></div><span class="pill blue" id="retailCoverageLabel">loading</span></div><div class="grid three" id="retailModuleCoverage"></div></div>
-<div class="card" style="margin-top:14px"><div class="cardhead"><div><h2>firm-by-module evidence matrix</h2><div class="sub">each row is one retailer; report-text cache status and six module cells show whether the latest filing is available, stored, and reviewed.</div></div><span class="pill" id="retailMatrixCount">20 firms</span></div><div id="retailMatrix" class="empty">loading sec filings and cohort records…</div></div>
-<div class="sub" id="retailRefreshTime" style="margin-top:10px">sec metadata refreshes on demand and is cached temporarily.</div>
+<div class="head"><div><div class="eyebrow">industry intelligence · sec-wide company universe</div><h1>industry benchmark</h1><p>research the complete sec registrant directory, classify companies using their sec sic codes, and compare filing evidence across the six k10 modules. the company universe is not restricted to a hand-picked cohort.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="syncIndustryUniverse">sync sec company universe</button><button class="btn primary" id="refreshIndustry">refresh benchmark</button></div></div>
+<div class="grid kpis"><div class="card"><div class="label">sec companies indexed</div><div class="value" id="industryTotal">—</div><div class="hint">registrants with ticker records</div></div><div class="card"><div class="label">industry classified</div><div class="value" id="industryClassified">—</div><div class="hint">sec sic metadata retrieved</div></div><div class="card"><div class="label">awaiting classification</div><div class="value" id="industryPending">—</div><div class="hint">processed automatically in batches</div></div><div class="card"><div class="label">industry groups</div><div class="value" id="industryGroupCount">—</div><div class="hint">distinct sic classifications</div></div></div>
+<div class="notice warn" style="margin-bottom:14px">this is an evidence benchmark, not a company performance ranking. company coverage and analysis status are shown separately. a pending or absent disclosure is not evidence of weak performance or missing capability. syncing indexes public sec company metadata; scheduled sic enrichment retrieves company classifications and latest 10-k metadata in small batches. ai analysis is only run when you select a company to analyze.</div>
+<div class="card"><div class="cardhead"><div><h2>select an industry</h2><div class="sub">industry groups are based on the sec standard industrial classification (sic) reported in company submissions.</div></div><span class="pill blue" id="industrySyncStatus">loading</span></div><div class="formrow"><div class="field" style="flex:2"><label>sec industry / sic classification</label><select id="industrySelect"><option value="all">all classified companies</option></select></div><div class="field"><label>company search</label><input id="industryCompanySearch" placeholder="company name or ticker"></div><button class="btn primary" id="loadIndustryCompanies">view companies</button></div><div class="sub" id="industryCoverageLabel">loading industry coverage…</div></div>
+<div class="card" style="margin-top:14px"><div class="cardhead"><div><h2>six-module evidence coverage</h2><div class="sub">counts reflect completed analyses linked to each company's latest indexed 10-k. they are not capability or performance scores.</div></div><span class="pill" id="industryCompanyCount">—</span></div><div class="grid three" id="industryModuleCoverage"></div></div>
+<div class="card" style="margin-top:14px"><div class="cardhead"><div><h2>company-by-module evidence matrix</h2><div class="sub">each row is a sec registrant; module cells show whether a latest-filing analysis exists and how much traceable evidence it returned.</div></div><span class="pill" id="industryRowsLabel">0 companies</span></div><div id="industryCompanyMatrix" class="empty">sync the sec company universe to begin building the industry directory.</div></div>
+<div class="sub" id="industryRefreshTime" style="margin-top:10px">source: sec submissions and sic classification. public filing metadata only; report text is retrieved when analysis is requested.</div>
 </section>
 <section class="page" id="page-companies"><div class="head"><div><div class="eyebrow">master data</div><h1>company directory</h1><p>search public companies through sec edgar and open their annual filing records.</p></div></div><div class="card"><div class="cardhead"><div><h2>search sec edgar</h2><div class="sub">search by ticker or company name</div></div><span class="pill blue">live source</span></div><div class="formrow"><div class="field"><label>company or ticker</label><input id="companyQuery" value="WMT" placeholder="e.g. WMT"></div><div class="field"><label>report year</label><select id="companyYear"><option value="">all years</option></select></div><div class="field"><label>filing type</label><select id="companyType"><option>10-K</option><option>10-K and amendments</option></select></div><button class="btn primary" id="companySearch">search</button></div><div class="sub" id="companyStatus">search to retrieve filing metadata from sec edgar.</div></div><div class="card" style="margin-top:14px"><div class="cardhead"><h2>company filings</h2><span class="pill" id="companyCount">0 results</span></div><div id="companyResults" class="empty">no company selected.</div></div></section>
 <section class="page" id="page-library"><div class="head"><div><div class="eyebrow">data management</div><h1>filing library</h1><p>search and retrieve sec 10-k reports. source links and filing metadata accompany each analysis.</p></div></div><div class="card"><div class="formrow"><div class="field"><label>ticker or company</label><input id="libQuery" placeholder="e.g. WMT"></div><div class="field"><label>report year</label><select id="libYear"><option value="">all years</option></select></div><div class="field"><label>maximum results</label><select id="libLimit"><option>25</option><option selected>50</option><option>100</option><option>200</option></select></div><button class="btn primary" id="libSearch">search filings</button></div><div class="sub" id="libStatus">filing bodies are retrieved from sec on demand; this is not yet a persistent document warehouse.</div></div><div class="card" style="margin-top:14px"><div class="cardhead"><h2>search results</h2><span class="pill" id="libCount">0 filings</span></div><div id="libResults" class="empty">search for a company to list its filings.</div></div></section>
@@ -53,73 +54,73 @@ MODULES.forEach((m,i)=>{const b=document.createElement("button");b.dataset.page=
 function counts(){const a=saved();$("kReports").textContent=a.length;$("kCompanies").textContent=new Set(a.map(x=>x.ticker||x.company)).size;$("savedCount").textContent=a.length+" records"}
 function overview(){counts();const a=saved();$("recent").innerHTML=a.length?a.slice(0,5).map(x=>'<div class="step"><span class="num">▤</span><div style="flex:1"><b>'+esc(x.company)+' '+esc(x.ticker)+'</b><p>'+esc(x.reportDate||"uploaded")+" · "+esc(x.source)+" · "+esc(x.createdAt.slice(0,10))+'</p></div><button class="btn" data-open="'+esc(x.id)+'">open</button></div>').join(""):'<div class="empty">no reports analyzed yet. search a company and analyze a filing to begin.</div>';$("recent").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openSaved(b.dataset.open))}
 
-let retailBenchmark=null,retailLoading=false;
-
-async function preloadRetailReports(){
- if(!retailBenchmark)await loadIndustryBenchmark();
- if(!retailBenchmark)return;
- if(!confirm("preload the latest public sec 10-k text for all 20 retailers into the existing d1 database? this does not run ai analysis. continue?"))return;
- const button=$("preloadRetailReports");button.disabled=true;
+let industryData=null,industryRows=[],industryLoading=false;
+async function loadIndustryBenchmark(){
+ if(industryLoading)return;industryLoading=true;
+ $("industryCompanyMatrix").textContent="retrieving the sec-derived industry directory…";
  try{
-  for(const start of [0,10]){
-   button.textContent="preloading "+(start/10+1)+"/2…";
-   const r=await fetch("/api/industry/retail/preload?start="+start+"&limit=10",{method:"POST",signal:AbortSignal.timeout(600000)}),d=await r.json();
-   if(!r.ok)throw Error(d.detail||"report preload failed");
-   const errors=(d.results||[]).filter(x=>!["stored","already_stored"].includes(x.status));
-   if(errors.length)toast("batch "+(start/10+1)+": "+errors.length+" reports need attention");
-  }
-  toast("retail report preload finished");await loadIndustryBenchmark();
- }catch(e){toast(e.message)}
- finally{button.disabled=false;button.textContent="preload report texts"}
+  const r=await fetch("/api/industries",{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.detail||"industry directory unavailable");
+  industryData=d;
+  $("industryTotal").textContent=Number(d.total_companies||0).toLocaleString();
+  $("industryClassified").textContent=Number(d.classified||0).toLocaleString();
+  $("industryPending").textContent=Number(d.pending||0).toLocaleString();
+  $("industryGroupCount").textContent=(d.industries||[]).length.toLocaleString();
+  $("industrySyncStatus").textContent=d.source||"sec directory";
+  const select=$("industrySelect"),chosen=select.value;
+  select.innerHTML='<option value="all">all classified companies</option>'+(d.industries||[]).map(x=>'<option value="'+esc(x.sic_code)+'">'+esc(x.industry)+' · sic '+esc(x.sic_code)+' · '+Number(x.companies).toLocaleString()+'</option>').join("");
+  if([...select.options].some(o=>o.value===chosen))select.value=chosen;
+  $("industryCoverageLabel").textContent="classification coverage: "+Number(d.classified||0).toLocaleString()+" of "+Number(d.total_companies||0).toLocaleString()+" indexed companies · sic metadata from sec submissions";
+  $("industryRefreshTime").textContent="refreshed "+new Date(d.refreshed_at).toLocaleString()+" · enrichment runs automatically every minute while unclassified companies remain.";
+  await loadIndustryCompanies();
+ }catch(e){$("industryCompanyMatrix").innerHTML='<div class="empty">could not load industry directory: '+esc(e.message)+'</div>'}
+ finally{industryLoading=false}
 }
-
-function retailModuleCell(company,moduleId){
- const item=(company.latest_analysis?.modules||[]).find(m=>m.id===moduleId);
- if(!company.current_report_analyzed)return company.analysis_status==="older_report_analyzed"?'<span class="pill amber">older report</span>':'<span class="pill">pending</span>';
- if(!item)return '<span class="pill amber">not returned</span>';
- const count=Number(item.findings_count||0),status=String(item.evidence_status||"reviewed").replaceAll("_"," ");
- return '<span class="pill green">'+esc(status)+' · '+count+'</span>';
+async function syncIndustryUniverse(){
+ const button=$("syncIndustryUniverse");if(!confirm("synchronize the full sec company-ticker directory into the existing d1 database? this indexes company metadata only; it does not download annual report text or run ai analysis."))return;
+ button.disabled=true;button.textContent="syncing sec directory…";
+ try{const r=await fetch("/api/industry/universe/sync",{method:"POST",signal:AbortSignal.timeout(180000)}),d=await r.json();if(!r.ok)throw Error(d.detail||"sec directory sync failed");toast("indexed "+Number(d.directory_total||0).toLocaleString()+" sec company records; sic classification will continue automatically.");await loadIndustryBenchmark()}
+ catch(e){toast(e.message)}
+ finally{button.disabled=false;button.textContent="sync sec company universe"}
 }
-function renderIndustryBenchmark(data){
- retailBenchmark=data;
- const companies=data.companies||[],found=companies.filter(c=>c.filing).length,analyzed=companies.filter(c=>c.current_report_analyzed).length;
- $("retailFirmCount").textContent=companies.length;
- $("retailFilingCount").textContent=found;
- $("retailAnalyzedCount").textContent=analyzed;
- $("retailCoverageLabel").textContent=analyzed+" / "+companies.length+" latest reports reviewed";
- $("retailMatrixCount").textContent=companies.length+" firms";
- $("retailModuleCoverage").innerHTML=(data.modules||[]).map(m=>{
-  const n=companies.filter(c=>c.current_report_analyzed&&(c.latest_analysis?.modules||[]).some(x=>x.id===m.id)).length;
-  const pct=companies.length?Math.round(n/companies.length*100):0;
-  return '<div class="card" style="padding:13px;box-shadow:none"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:10px">'+esc(m.name)+'</b><span class="pill">'+n+'/'+companies.length+'</span></div><div style="height:7px;background:#edf1f6;border-radius:8px;margin-top:10px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#4778c7;border-radius:8px"></div></div><div class="sub">'+pct+'% of cohort analyzed</div></div>';
+async function loadIndustryCompanies(){
+ const sic=$("industrySelect").value||"all";
+ $("industryCompanyMatrix").textContent="loading companies and linked filing analyses…";
+ try{
+  const p=new URLSearchParams({sic,limit:"200",offset:"0"}),r=await fetch("/api/industry/companies?"+p,{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.detail||"industry companies unavailable");
+  industryRows=d.companies||[];
+  const q=$("industryCompanySearch").value.trim().toLowerCase();
+  const rows=q?industryRows.filter(c=>(c.company_name||"").toLowerCase().includes(q)||(c.ticker||"").toLowerCase().includes(q)):industryRows;
+  renderIndustryCompanies(rows,d.count||0);
+ }catch(e){$("industryCompanyMatrix").innerHTML='<div class="empty">could not load companies: '+esc(e.message)+'</div>'}
+}
+function renderIndustryCompanies(rows,total){
+ $("industryCompanyCount").textContent=Number(total).toLocaleString()+" companies in selected industry";
+ $("industryRowsLabel").textContent=rows.length+" displayed · "+Number(total).toLocaleString()+" total";
+ const moduleIds=MODULES.map(m=>m.id);
+ $("industryModuleCoverage").innerHTML=MODULES.map(m=>{
+  const n=rows.filter(c=>(c.modules||[]).some(x=>x.id===m.id)).length,pct=rows.length?Math.round(n/rows.length*100):0;
+  return '<div class="card" style="padding:13px;box-shadow:none"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:10px">'+esc(m.name)+'</b><span class="pill">'+n+'/'+rows.length+'</span></div><div style="height:7px;background:#edf1f6;border-radius:8px;margin-top:10px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#4778c7;border-radius:8px"></div></div><div class="sub">'+pct+'% of displayed companies have module evidence</div></div>';
  }).join("");
- const headers=(data.modules||[]).map(m=>'<th>'+esc(m.name)+'</th>').join("");
- $("retailMatrix").innerHTML='<div class="table"><table><thead><tr><th>company</th><th>sub-sector</th><th>latest report period</th><th>filed</th><th>report text</th>'+headers+'<th>latest report</th><th>action</th></tr></thead><tbody>'+companies.map(c=>{
-  const f=c.filing;
-  return '<tr><td><b>'+esc(c.company_name)+'</b><br><span class="sub">'+esc(c.ticker)+'</span></td><td>'+esc(c.segment)+'</td><td>'+esc(f?.reportDate||"not found")+'</td><td>'+esc(f?.filingDate||"—")+'</td><td>'+(c.filing_text_stored?'<span class="pill green">stored</span>':'<span class="pill amber">not loaded</span>')+'</td>'+(data.modules||[]).map(m=>'<td>'+retailModuleCell(c,m.id)+'</td>').join("")+'<td>'+(f?.filingUrl?'<a class="link" href="'+esc(f.filingUrl)+'" target="_blank" rel="noopener">sec 10-k ↗</a>':'<span class="pill amber">unavailable</span>')+'</td><td>'+(f&&!c.current_report_analyzed?'<button class="btn" data-retail-analyze="'+esc(c.ticker)+'">analyze</button>':c.current_report_analyzed?'<span class="pill green">up to date</span>':'—')+'</td></tr>';
- }).join("")+'</tbody></table></div>';
- $("retailMatrix").querySelectorAll("[data-retail-analyze]").forEach(b=>b.onclick=()=>runRetailAnalysis(b.dataset.retailAnalyze,b));
- $("retailRefreshTime").textContent="refreshed "+new Date(data.refreshed_at).toLocaleString()+" · cohort classification: "+data.industry.classification;
+ const status=(c,id)=>{const m=(c.modules||[]).find(x=>x.id===id);return m?'<span class="pill green">'+esc(String(m.evidence_status||"reviewed").replaceAll("_"," "))+' · '+Number(m.findings_count||0)+'</span>':c.analysis_id?'<span class="pill amber">not returned</span>':'<span class="pill">pending</span>'};
+ $("industryCompanyMatrix").innerHTML=rows.length?'<div class="table"><table><thead><tr><th>company</th><th>sic</th><th>latest report period</th><th>filing date</th><th>report</th>'+MODULES.map(m=>'<th>'+esc(m.name)+'</th>').join("")+'<th>action</th></tr></thead><tbody>'+rows.map(c=>'<tr><td><b>'+esc(c.company_name)+'</b><br><span class="sub">'+esc(c.ticker||"")+' · cik '+esc(c.cik)+'</span></td><td>'+esc(c.sic_code||"—")+'<br><span class="sub">'+esc(c.industry||"")+'</span></td><td>'+esc(c.report_date||"not indexed")+'</td><td>'+esc(c.filing_date||"—")+'</td><td>'+(c.accession_number?(c.retrieval_status==="stored"?'<span class="pill green">text stored</span>':'<a class="link" href="'+esc(c.sec_document_url||"#")+'" target="_blank" rel="noopener">sec 10-k ↗</a>'):'<span class="pill amber">not found</span>')+'</td>'+MODULES.map(m=>'<td>'+status(c,m.id)+'</td>').join("")+'<td>'+(c.accession_number&&!c.analysis_id?'<button class="btn" data-industry-analyze="'+esc(c.cik)+'">analyze</button>':c.analysis_id?'<span class="pill green">analyzed</span>':'—')+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">no companies match this selection yet. sic enrichment may still be running; refresh the benchmark after the next scheduled batch.</div>';
+ $("industryCompanyMatrix").querySelectorAll("[data-industry-analyze]").forEach(b=>b.onclick=()=>runIndustryAnalysis(b.dataset.industryAnalyze,b));
 }
-async function loadIndustryBenchmark(force){
- if(retailLoading)return;retailLoading=true;
- $("retailMatrix").textContent="retrieving the latest sec 10-k metadata for the 20-firm retail cohort…";
- try{const r=await fetch("/api/industries/retail"+(force?"?refresh=1":""),{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.detail||"industry cohort unavailable");renderIndustryBenchmark(d)}
- catch(e){$("retailMatrix").innerHTML='<div class="empty">could not load the retail cohort: '+esc(e.message)+'</div>'}
- finally{retailLoading=false}
-}
-async function runRetailAnalysis(ticker,button){
- const c=retailBenchmark?.companies.find(x=>x.ticker===ticker);if(!c?.filing)return toast("latest 10-k metadata is unavailable for this firm");
- if(!confirm("analyze "+c.company_name+"'s latest 10-k across all six modules? this uses the existing workers ai binding and may incur usage charges. continue?"))return;
- if(button){button.disabled=true;button.textContent="analyzing…"}
- toast("analysis started for "+ticker+"; this may take several minutes");
+async function runIndustryAnalysis(cik,button){
+ const c=industryRows.find(x=>x.cik===cik);if(!c?.accession_number)return toast("latest 10-k metadata is not available for this company");
+ if(!confirm("analyze "+c.company_name+"'s latest 10-k across all six modules? this uses the existing workers ai binding and may incur usage charges."))return;
+ button.disabled=true;button.textContent="analyzing…";
  try{
-  const f=c.filing,r=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cik:f.cik,accessionNumber:f.accessionNumber,ticker:f.ticker,company:f.company}),signal:AbortSignal.timeout(600000)}),d=await r.json();
+  const r=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cik:c.cik,accessionNumber:c.accession_number,ticker:c.ticker,company:c.company_name}),signal:AbortSignal.timeout(600000)}),d=await r.json();
   if(!r.ok)throw Error(d.detail||"analysis failed");
-  d._source={company:f.company,ticker:f.ticker,reportDate:f.reportDate,filingDate:f.filingDate,accessionNumber:f.accessionNumber,documentUrl:f.filingUrl,source:"sec",industry:"retail"};
-  saveResult(d);toast(ticker+" analysis completed");await loadIndustryBenchmark();
- }catch(e){toast(e.message);if(button){button.disabled=false;button.textContent="analyze"}}
+  d._source={company:c.company_name,ticker:c.ticker,reportDate:c.report_date,filingDate:c.filing_date,accessionNumber:c.accession_number,documentUrl:c.sec_document_url,source:"sec",industry:c.industry};
+  saveResult(d);toast(c.ticker+" analysis completed");await loadIndustryCompanies();
+ }catch(e){toast(e.message);button.disabled=false;button.textContent="analyze"}
 }
+$("syncIndustryUniverse").onclick=syncIndustryUniverse;
+$("refreshIndustry").onclick=loadIndustryBenchmark;
+$("loadIndustryCompanies").onclick=loadIndustryCompanies;
+$("industryCompanySearch").oninput=()=>renderIndustryCompanies(industryRows.filter(c=>(c.company_name||"").toLowerCase().includes($("industryCompanySearch").value.trim().toLowerCase())||(c.ticker||"").toLowerCase().includes($("industryCompanySearch").value.trim().toLowerCase())),industryRows.length);
+$("industrySelect").onchange=loadIndustryCompanies;
 
 function filingRows(items){if(!items.length)return '<div class="empty">no filings found.</div>';return '<div class="table"><table><thead><tr><th>report date</th><th>filing date</th><th>accession</th><th>source</th><th>actions</th></tr></thead><tbody>'+items.map((f,i)=>'<tr><td>'+esc(f.reportDate||"—")+'</td><td>'+esc(f.filingDate||"—")+'</td><td>'+esc(f.accessionNumber)+'</td><td><a class="link" href="'+esc(f.filingUrl||"#")+'" target="_blank" rel="noopener">sec original ↗</a></td><td><button class="btn" data-a="'+i+'">analyze</button> <button class="btn" data-r="'+i+'">retrieve</button></td></tr>').join("")+'</tbody></table></div>'}
 function bindRows(root,items){root.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>analyze(items[+b.dataset.a]));root.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>retrieve(items[+b.dataset.r]))}
