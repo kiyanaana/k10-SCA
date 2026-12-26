@@ -26,7 +26,8 @@ The current Worker already exposes the six-module full-text analysis endpoint an
 - SEC filing analysis runs through the existing six-module analysis engine.
 - The workspace provides company search, filing library, module workspaces, methodology/source pages, a saved-analysis register, and a basic evidence comparison view.
 - User-upload endpoint accepts HTML, HTM, and TXT reports for analysis.
-- Saved analysis results currently use browser local storage. This is a local preview, not shared or durable multi-user storage.
+- SEC analyses, module results, and evidence passages are wired to persist in the existing D1 database; the workspace history endpoint reads normalized module records from D1.
+- User uploads are processed in memory and their analysis is retained only in browser local storage. Uploaded source files are not persisted.
 - The existing analysis engine does not calculate numeric capability scores. It returns evidence status, findings, and selected XBRL-derived financial metrics. The UI must not invent a composite score.
 
 ## persistence architecture
@@ -36,9 +37,10 @@ Use the existing Cloudflare D1 database for SEC filing metadata, analysis record
 - D1 schema: `cloudflare/schema.sql`
 - SEC source documents remain on EDGAR and are fetched on demand; the platform does not retain full filing text.
 - User uploads are processed in request memory and are not persisted to D1, R2, or the repository.
-- D1 stores company, filing, analysis, module result, methodology-version, upload metadata, and audit records.
-- Store content hashes and SEC accession numbers to prevent duplicate documents and preserve source identity.
-- Keep raw source documents immutable. Reprocessing creates a new analysis record with model and framework versions rather than overwriting old results.
+- D1 stores SEC company, filing, analysis, module-result, evidence-passage, and audit records.
+- Raw SEC filing text and user-uploaded source files are not stored.
+- SEC accession numbers and source URLs preserve source identity.
+- Reprocessing creates a new analysis record with model and framework versions rather than overwriting old results.
 
 ## production data lifecycle
 
@@ -62,10 +64,8 @@ Use the existing Cloudflare D1 database for SEC filing metadata, analysis record
 
 ## next implementation milestones
 
-1. Bind the existing D1 database to a staging Worker; no R2 bucket is required.
-2. Add durable API endpoints for company, filing, upload, analysis, and module-result records.
-3. Move the workspace saved-analysis register from browser local storage to D1.
-4. Add persistent SEC document retrieval and duplicate detection.
-5. Add industry/peer-group definitions and year-over-year benchmarking.
-6. Add user accounts, workspace permissions, and audit history before multi-user use.
-7. Add validation reports and methodology version controls before publishing comparative numeric indices.
+1. Deploy the isolated staging Worker only after verifying no-charge account limits and setting staging-only authentication and SEC contact secrets.
+2. Run authenticated browser end-to-end tests for SEC search, filing retrieval, analysis, D1 persistence, saved history, uploads, and evidence comparison.
+3. Add industry/peer-group definitions and year-over-year benchmarking using comparable samples and documented coverage thresholds.
+4. Add user accounts, workspace permissions, and audit history before multi-user use.
+5. Add validation reports and methodology version controls before publishing comparative numeric indices.
