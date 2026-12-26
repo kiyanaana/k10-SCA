@@ -247,3 +247,23 @@ CREATE TABLE IF NOT EXISTS industry_enrichment_jobs (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_industry_enrichment_due ON industry_enrichment_jobs(status, next_retry_at, updated_at);
+
+CREATE TABLE IF NOT EXISTS filing_versions (
+  accession_number TEXT PRIMARY KEY REFERENCES filings(accession_number) ON DELETE CASCADE,
+  cik TEXT NOT NULL REFERENCES companies(cik),
+  report_date TEXT NOT NULL,
+  form_family TEXT NOT NULL,
+  form_type TEXT NOT NULL,
+  filing_date TEXT NOT NULL,
+  version_number INTEGER NOT NULL,
+  is_amendment INTEGER NOT NULL DEFAULT 0 CHECK(is_amendment IN (0,1)),
+  is_latest INTEGER NOT NULL DEFAULT 0 CHECK(is_latest IN (0,1)),
+  supersedes_accession TEXT REFERENCES filings(accession_number),
+  source TEXT NOT NULL DEFAULT 'sec_submissions',
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(cik, report_date, form_family, version_number)
+);
+CREATE INDEX IF NOT EXISTS idx_filing_versions_period ON filing_versions(cik, report_date, form_family, version_number);
+CREATE INDEX IF NOT EXISTS idx_filing_versions_latest ON filing_versions(cik, report_date, is_latest);
+CREATE INDEX IF NOT EXISTS idx_filing_versions_period ON filing_versions(cik, report_date, form_family, version_number);
+CREATE INDEX IF NOT EXISTS idx_filing_versions_latest ON filing_versions(cik, report_date, is_latest);

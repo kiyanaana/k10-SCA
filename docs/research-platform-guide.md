@@ -65,3 +65,5 @@ production Worker logs are enabled at 100% head sampling for operational events,
 - the analysis queue is checked every five minutes and atomically claims at most one full-filing job per scheduled invocation. concurrent invocations cannot claim the same job.
 - the sec company universe and official sic enrichment are refreshed on the separate fifteen-minute schedule. sic enrichment is bounded to 20 lookups per run with four concurrent sec requests and persistent retry state.
 - the cron pipeline writes distinct audit events for analysis processing and industry refresh. paused pilot jobs are resumed only after a validated analysis-engine release.
+
+- filing version lineage: original 10-k and subsequent 10-k/a accessions are retained separately, ordered within the same company/reporting period, with amendment and supersession metadata.

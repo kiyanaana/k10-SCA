@@ -16,6 +16,7 @@ const migration7 = read("cloudflare/migrations/0007_validation_sample_splits.sql
 const migration8 = read("cloudflare/migrations/0008_unique_annotation_raters.sql");
 const migration9 = read("cloudflare/migrations/0009_annotation_sampling_provenance.sql");
 const migration10 = read("cloudflare/migrations/0010_industry_enrichment_jobs.sql");
+const migration11 = read("cloudflare/migrations/0011_filing_version_lineage.sql");
 
 const failures = [];
 const check = (condition, message) => {
@@ -177,6 +178,8 @@ check(worker.includes("adjudication requires two independent annotators and a se
 check(schema.includes("idx_annotation_unique_rater") && migration8.includes("CREATE UNIQUE INDEX IF NOT EXISTS idx_annotation_unique_rater") && worker.includes("all filings from the same company must remain in one sample split"), "validation must prevent rater duplicates and company-level split leakage");
 check(schema.includes("sampling_design_json TEXT NOT NULL DEFAULT") && migration9.includes("ALTER TABLE validation_annotations ADD COLUMN sampling_seed"), "annotations must retain reproducible sampling provenance");
 check(schema.includes("CREATE TABLE IF NOT EXISTS industry_enrichment_jobs") && migration10.includes("CREATE TABLE IF NOT EXISTS industry_enrichment_jobs"), "SIC enrichment must use a persistent retry queue");
+check(schema.includes("CREATE TABLE IF NOT EXISTS filing_versions") && migration11.includes("LAG(accession_number)") && worker.includes("k10RefreshFilingVersions"), "10-K and 10-K/A filing version lineage must be explicit, backfilled and maintained");
+check(worker.includes("fv.version_number") && worker.includes("fv.supersedes_accession") && research.includes("supersedes"), "filing archive must expose amendment sequence and superseded accession");
 check(worker.includes("k10EnrichIndustryBatch(env, 20)") && worker.includes("/api/industry/enrich/retry-failed"), "scheduled SIC enrichment must be bounded and support failed-job recovery");
 check(worker.includes('skipped:"active_analysis_job"') && worker.includes("active_jobs:Number(active.n)") && worker.includes("attempt_count<max_attempts AND (status='queued'"), "analysis queue must limit concurrency and atomically claim jobs");
 check(worker.includes('controller.cron === "*/5 * * * *"') && worker.includes("scheduled_analysis_queue") && production.triggers?.crons?.includes("*/5 * * * *"), "analysis queue must have its own five-minute schedule separate from industry enrichment");

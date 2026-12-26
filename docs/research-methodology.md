@@ -217,3 +217,7 @@ this cohort tests sec retrieval, html extraction, paragraph-aware segmentation, 
 ## analysis engine release note
 
 analysis engine version `k10-sec-alpha-8-missing-module-retry` retries an omitted module assessment using a reduced, explicit module list. a module that remains unassessed after retry is not silently assigned an empty result; the analysis fails visibly and follows the job retry policy. this is a completeness safeguard, not evidence of classifier accuracy.
+
+## filing version lineage
+
+10-k and 10-k/a filings are grouped by cik and reporting period. the version register records filing order, amendment status, the latest version, and the immediately superseded accession. this is a filing-history relationship, not an assumption that every amendment replaces every section of the original report. historical versions remain independently retrievable and analyzable; analyses must always point to the exact accession used.
