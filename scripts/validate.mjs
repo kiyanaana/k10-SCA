@@ -11,7 +11,7 @@ const check = (condition, message) => {
   if (!condition) failures.push(message);
 };
 
-const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)];
 check(scripts.length > 0, "workspace must contain an inline script block");
 for (const [index, match] of scripts.entries()) {
   try {
