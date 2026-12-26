@@ -6,7 +6,7 @@ k10 is an ERP-style research and intelligence workspace built around SEC EDGAR c
 
 - **data engine:** SEC company resolution, filing search, on-demand source retrieval, filing metadata, and provenance.
 - **analytical engine:** six contextual full-text review modules, traceable evidence, and separate SEC XBRL financial metrics.
-- **workspace:** company directory, filing library, module dashboards, user report uploads, comparisons, methodology, source lineage, and saved analyses.
+- **workspace:** company directory, filing library, SEC-derived industry benchmark, module dashboards, user report uploads, comparisons, methodology, source lineage, and saved analyses.
 
 ## six modules
 
@@ -21,7 +21,7 @@ k10 is an ERP-style research and intelligence workspace built around SEC EDGAR c
 
 **open k10:** https://k10-edgar.k10edgar.workers.dev/
 
-The production Worker now serves the ERP workspace from the deployed `erp-platform` implementation. It retains the existing dashboard authentication and SEC contact configuration. The deployed version includes the company directory, filing library, six analytical modules, report upload and comparison, methodology and evidence views, and saved analysis history.
+The production Worker now serves the ERP workspace from the deployed `erp-platform` implementation. The industry benchmark uses the SEC company-ticker index as its starting universe and SEC submissions SIC codes for industry classification. The initial scope covers ticker-listed SEC companies; filers without a ticker are not included in this first release. SIC enrichment is user-triggered in bounded batches, and report analysis remains opt-in. It retains the existing dashboard authentication and SEC contact configuration. The deployed version includes the company directory, filing library, six analytical modules, report upload and comparison, methodology and evidence views, and saved analysis history.
 
 SEC analyses, normalized module results, and traceable evidence passages are stored in the existing D1 database. User-uploaded reports are processed in request memory; their source files are not retained centrally, and their analysis records remain in browser-local storage. The Worker deployment and its D1/AI bindings were confirmed through the Cloudflare API. The interactive browser workflow has not been independently exercised from this environment.
 
