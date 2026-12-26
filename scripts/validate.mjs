@@ -24,7 +24,7 @@ check(html.includes('id="page-industry"'), "workspace must include the industry 
 check(html.includes('data-page="industry"'), "workspace must link to the industry benchmark page");
 check(worker.includes("SEC_SIC_URL") && worker.includes("SIC_DIVISIONS") && worker.includes("k10SyncSicCatalog"), "worker must import the official SEC SIC catalog and ten divisions");
 check(worker.includes("classification_system='sec_sic'") && worker.includes("k10SicDivision"), "company SIC assignments must retain official SIC codes and division hierarchy");
-check(worker.includes("GICS_SECTORS") && worker.includes("11 sectors") === false, "worker must define GICS sectors separately from SEC SIC");
+check(worker.includes("GICS_SECTORS") && worker.includes('["10","energy"]') && worker.includes('["60","real estate"]'), "worker must define the 11 GICS sectors separately from SEC SIC");
 check(worker.includes("/api/industry/gics") && worker.includes("/api/industry/sic-catalog/sync"), "worker must expose separate GICS and SIC catalog endpoints");
 check(html.includes("import official sic catalog") && html.includes("10 sic divisions") && html.includes("gics global industry classification"), "industry UI must expose SEC SIC divisions, catalog import, and GICS framework");
 check(html.includes("authorized gics data source or license") && html.includes("sic-to-gics mappings will not be guessed"), "industry UI must disclose GICS licensing and mapping limitations");
