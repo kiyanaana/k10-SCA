@@ -183,6 +183,7 @@ check(worker.includes("fv.version_number") && worker.includes("fv.supersedes_acc
 check(worker.includes("k10EnrichIndustryBatch(env, 20)") && worker.includes("/api/industry/enrich/retry-failed"), "scheduled SIC enrichment must be bounded and support failed-job recovery");
 check(worker.includes('skipped:"active_analysis_job"') && worker.includes("active_jobs:Number(active.n)") && worker.includes("attempt_count<max_attempts AND (status='queued'"), "analysis queue must limit concurrency and atomically claim jobs");
 check(worker.includes('controller.cron === "*/5 * * * *"') && worker.includes("scheduled_analysis_queue") && production.triggers?.crons?.includes("*/5 * * * *"), "analysis queue must have its own five-minute schedule separate from industry enrichment");
+check(worker.includes("k10_scheduled_analysis_queue") && worker.includes("k10_scheduled_industry_refresh_failed") && worker.includes("console.log(JSON.stringify"), "scheduled processing and failures must emit structured operational logs");
 check(worker.includes("STRICT SINGLE-PURPOSE MODULE COMPLETION") && worker.includes("k10MissingModuleIds") && worker.includes("after two targeted retries"), "full-text analysis must retry omitted module assessments and never silently mark omissions as reviewed");
 
 const missingHelperStart = worker.indexOf("function k10AssessmentModuleId(");

@@ -1005,6 +1005,7 @@ export default {
       const analysisJobs = await k10ProcessAnalysisJobs(env, 1).catch((err) => ({ processed: 0, results: [], error: String(err) }));
       if (controller.cron === "*/5 * * * *") {
         await env.DB.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","scheduled_analysis_queue","analysis_queue","sec_10k",JSON.stringify({cron:controller.cron,analysis_jobs:analysisJobs}),new Date().toISOString()).run();
+        console.log(JSON.stringify({event:"k10_scheduled_analysis_queue",cron:controller.cron,processed:analysisJobs.processed||0,active_jobs:analysisJobs.active_jobs||0,skipped:analysisJobs.skipped||null,error:analysisJobs.error||null}));
         return;
       }
       const indexed = await env.DB.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker IS NOT NULL").first();
@@ -1024,8 +1025,9 @@ export default {
       const enrichment = pendingCount ? await k10EnrichIndustryBatch(env, 20) : { processed: 0, pending: 0, complete: true };
       const details = { cron: controller.cron || null, universe_sync: universeSync, catalog_count: catalogResult?.sic_code_count ?? catalogCount, enrichment, analysis_jobs: analysisJobs };
       await env.DB.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","scheduled_industry_refresh","industry_universe","sec_ticker_directory",JSON.stringify(details),new Date().toISOString()).run();
+      console.log(JSON.stringify({event:"k10_scheduled_industry_refresh",cron:controller.cron,companies:indexedCount, sic_processed:enrichment.processed||0,sic_classified:enrichment.classified||0,sic_errors:enrichment.errors||0,pending:enrichment.pending||0,analysis_processed:analysisJobs.processed||0}));
     })().catch(async (err) => {
-      console.error("scheduled industry refresh failed", err);
+      console.error(JSON.stringify({event:"k10_scheduled_industry_refresh_failed",error:err?.message||"unknown error"}));
       try {
         await env.DB?.prepare("INSERT INTO audit_events (event_id,actor_type,event_type,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,?,?,?,?)").bind(crypto.randomUUID(),"system","scheduled_industry_refresh_failed","industry_universe","sec_ticker_directory",JSON.stringify({ error: err?.message || "unknown error" }),new Date().toISOString()).run();
       } catch (auditError) { console.error("could not record scheduled refresh failure", auditError); }
@@ -1073,6 +1075,7 @@ export default {
         }
       });
     } catch (err) {
+      console.error(JSON.stringify({event:"k10_request_failed",method:request.method,path:requestUrl.pathname,error:err?.message||"unknown error"}));
       return json({ detail: err.message || "Unexpected server error." }, err.status || 502);
     }
   }
