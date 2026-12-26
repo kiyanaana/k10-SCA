@@ -178,6 +178,7 @@ check(schema.includes("sampling_design_json TEXT NOT NULL DEFAULT") && migration
 check(schema.includes("CREATE TABLE IF NOT EXISTS industry_enrichment_jobs") && migration10.includes("CREATE TABLE IF NOT EXISTS industry_enrichment_jobs"), "SIC enrichment must use a persistent retry queue");
 check(worker.includes("k10EnrichIndustryBatch(env, 20)") && worker.includes("/api/industry/enrich/retry-failed"), "scheduled SIC enrichment must be bounded and support failed-job recovery");
 check(worker.includes('skipped:"active_analysis_job"') && worker.includes("active_jobs:Number(active.n)"), "analysis queue must limit concurrent full-filing model jobs");
+check(worker.includes("MISSING MODULE RETRY") && worker.includes("k10MissingModuleIds"), "full-text analysis must retry omitted module assessments rather than silently dropping them");
 if (failures.length) {
   console.error("k10 validation failed:");
   for (const failure of failures) console.error(`- ${failure}`);
