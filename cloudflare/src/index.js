@@ -628,8 +628,10 @@ async function route(request, env) {
   if(request.method==="GET"&&url.pathname==="/api/analyses"){
    if(!env.DB)return json({analyses:[],persistence:"not_configured"});
    const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||50)));
-   const result=await env.DB.prepare("SELECT analysis_id,accession_number,source_type,company_name,ticker,cik,report_date,analysis_version,status,created_at,raw_result_json FROM analyses WHERE source_type='sec' ORDER BY created_at DESC LIMIT ?").bind(limit).all();
-   return json({analyses:(result.results||[]).map(row=>{let analysis=null;try{analysis=JSON.parse(row.raw_result_json)}catch{}return {...row,analysis}}),persistence:"d1"});
+   const result=await env.DB.prepare("SELECT analysis_id,accession_number,source_type,company_name,ticker,cik,report_date,analysis_version,overall_summary,status,created_at FROM analyses WHERE source_type='sec' ORDER BY created_at DESC LIMIT ?").bind(limit).all();
+   const rows=result.results||[],ids=rows.map(row=>row.analysis_id),byAnalysis={};
+   if(ids.length){const placeholders=ids.map(()=>"?").join(",");const modules=await env.DB.prepare("SELECT analysis_id,module_id,evidence_status,interpretation,findings_json,metrics_json,dimensions_json,limitations_json,coverage_json FROM module_results WHERE analysis_id IN (${placeholders})").bind(...ids).all();for(const mod of modules.results||[]){const list=byAnalysis[mod.analysis_id]||(byAnalysis[mod.analysis_id]=[]);const parse=value=>{try{return JSON.parse(value||"[]")}catch{return []}};list.push({id:mod.module_id,evidence_status:mod.evidence_status,interpretation:mod.interpretation,findings:parse(mod.findings_json),metrics:parse(mod.metrics_json),dimension_assessments:parse(mod.dimensions_json),limitations:parse(mod.limitations_json),coverage:parse(mod.coverage_json)});}}
+   return json({analyses:rows.map(row=>({...row,analysis:{analysis_version:row.analysis_version,overall_summary:row.overall_summary,modules:byAnalysis[row.analysis_id]||[]}})),persistence:"d1"});
   }
   const savedMatch=url.pathname.match(/^\/api\/analyses\/([a-f0-9-]{36})$/i);
   if(request.method==="GET"&&savedMatch){
