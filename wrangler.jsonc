@@ -2,10 +2,25 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "k10-edgar",
   "main": "cloudflare/src/index.js",
-  "compatibility_date": "2026-12-25",
+  "compatibility_date": "2025-12-01",
   "assets": {
     "directory": "./cloudflare/public",
     "binding": "ASSETS",
     "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "k10-intelligence",
+      "database_id": "d811a36e-5214-4590-acb8-0ab1cd3ec284"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
   }
 }

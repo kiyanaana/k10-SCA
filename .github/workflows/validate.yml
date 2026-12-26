@@ -1,0 +1,25 @@
+name: validate k10
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: check out repository
+        uses: actions/checkout@v4
+      - name: set up node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: validate worker syntax
+        run: node --input-type=module --check < cloudflare/src/index.js
+      - name: validate workspace and deployment configuration
+        run: node scripts/validate.mjs
